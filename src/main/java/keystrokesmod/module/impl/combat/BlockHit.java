@@ -100,7 +100,7 @@ public class BlockHit extends Module {
 
         ScaledResolution sr = new ScaledResolution(mc);
         String text = "BLOCKING";
-        float w = FontManager.productSans16.width(text) + 16f;
+        float w = (float) FontManager.productSans16.width(text) + 16f;
         float h = 16f;
         float x = (sr.getScaledWidth() - w) * 0.5f;
         float y = sr.getScaledHeight() * 0.62f;

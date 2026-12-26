@@ -155,7 +155,7 @@ public class Freeze extends Module {
         ScaledResolution sr = new ScaledResolution(mc);
         long remain = Math.max(0L, (long) freezeDuration.getInput() - (System.currentTimeMillis() - freezeStartMs));
         String label = String.format("FROZEN: %s (%.1fs)", frozenTarget.getName(), remain / 1000.0);
-        float w = FontManager.productSans16.width(label) + 18f;
+        float w = (float) FontManager.productSans16.width(label) + 18f;
         float h = 20f;
         float x = (sr.getScaledWidth() - w) * 0.5f;
         float y = sr.getScaledHeight() * 0.72f;

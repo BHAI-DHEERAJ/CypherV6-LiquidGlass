@@ -156,7 +156,7 @@ public class KeystrokesHUD extends Module implements Moveable {
 
         final Color idleBase = new Color(idleColor.getValue(), true);
         final Color pressBase = new Color(pressedColor.getValue(), true);
-        final int alpha = Math.round(255 * (bgOpacity.getInput() / 100.0));
+        final int alpha = (int) Math.round(255 * (bgOpacity.getInput() / 100.0));
         final Color targetBg = AnimatedColor.lerp(
                 Glass.withAlpha(idleBase, alpha),
                 Glass.withAlpha(pressBase, Math.min(255, alpha + 45)),
@@ -182,7 +182,7 @@ public class KeystrokesHUD extends Module implements Moveable {
 
         int txt = textColor.getValue();
         float tx = x + w * 0.5f;
-        float ty = y + (h - FontManager.productSans16.height()) * 0.5f + 0.5f;
+        float ty = y + (h - (float) FontManager.productSans16.height()) * 0.5f + 0.5f;
         if ("SPACE".equals(state.label)) {
             float lineW = w * 0.45f;
             RRectUtils.drawRound(tx - lineW * 0.5f, y + h * 0.5f - 1f, lineW, 2f, 1f, new Color(txt, true));

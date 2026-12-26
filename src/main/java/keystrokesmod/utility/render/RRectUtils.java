@@ -236,7 +236,7 @@ public class RRectUtils {
 
     /** Anti-aliased filled circle. */
     public static void drawCircle(double cx, double cy, double radius, Color color) {
-        drawArc(cx, cy, radius, 0.0, 0.0, (float) (Math.PI * 2.0), color);
+        drawArc(cx, cy, radius, 0.0, 0.0f, (float) (Math.PI * 2.0), color);
     }
 
     /** Anti-aliased circle ring or arc. thickness=0 draws a filled circle/sector. */
