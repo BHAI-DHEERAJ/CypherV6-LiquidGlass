@@ -46,6 +46,7 @@ public class ModuleManager {
     public static Tower tower;
     public static Speed speed;
     public static Scaffold scaffold;
+    public static ScaffoldPro scaffoldPro;
     public static TargetStrafe targetStrafe;
     public static HitSelect hitSelect;
     public static NoHurtCam noHurtCam;
@@ -197,6 +198,7 @@ public class ModuleManager {
         this.addModule(antiBot = new AntiBot());
         this.addModule(bedAura = new BedAura());
         this.addModule(scaffold = new Scaffold());
+        this.addModule(scaffoldPro = new ScaffoldPro());
         this.addModule(tower = new Tower());
         this.addModule(new AutoTower());
 

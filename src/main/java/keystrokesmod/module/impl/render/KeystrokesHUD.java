@@ -16,6 +16,8 @@ import keystrokesmod.utility.render.Glass;
 import keystrokesmod.utility.render.RRectUtils;
 import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.settings.KeyBinding;
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
 import java.awt.Color;
@@ -104,44 +106,41 @@ public class KeystrokesHUD extends Module implements Moveable {
         final float totalW = ks * 3f + gap * 2f;
 
         float cy = 0f;
-        GlStateManager.pushMatrix();
-        GlStateManager.translate(x0, y0, 0);
-        GlStateManager.scale(sc, sc, 1f);
 
+        // Pass absolute screen-space coordinates to RRectUtils because its GLSL shaders
+        // evaluate gl_FragCoord against un-transformed screen-space uniforms.
         // Row 1: W
-        drawKey(w, ks + gap, cy, ks, ks, mc.gameSettings.keyBindForward.isKeyDown());
+        drawKey(w, x0 + (ks + gap) * sc, y0 + cy * sc, ks * sc, ks * sc, sc, isBindDown(mc.gameSettings.keyBindForward));
         cy += ks + gap;
 
         // Row 2: A S D
-        drawKey(a, 0f, cy, ks, ks, mc.gameSettings.keyBindLeft.isKeyDown());
-        drawKey(s, ks + gap, cy, ks, ks, mc.gameSettings.keyBindBack.isKeyDown());
-        drawKey(d, (ks + gap) * 2f, cy, ks, ks, mc.gameSettings.keyBindRight.isKeyDown());
+        drawKey(a, x0, y0 + cy * sc, ks * sc, ks * sc, sc, isBindDown(mc.gameSettings.keyBindLeft));
+        drawKey(s, x0 + (ks + gap) * sc, y0 + cy * sc, ks * sc, ks * sc, sc, isBindDown(mc.gameSettings.keyBindBack));
+        drawKey(d, x0 + (ks + gap) * 2f * sc, y0 + cy * sc, ks * sc, ks * sc, sc, isBindDown(mc.gameSettings.keyBindRight));
         cy += ks + gap;
 
         // Row 3: LMB / RMB
         if (showMouse.isToggled()) {
             float mw = (totalW - gap) * 0.5f;
             float mh = ks * 0.72f;
-            drawKey(lmb, 0f, cy, mw, mh, Mouse.isButtonDown(0));
-            drawKey(rmb, mw + gap, cy, mw, mh, Mouse.isButtonDown(1));
+            drawKey(lmb, x0, y0 + cy * sc, mw * sc, mh * sc, sc, isBindDown(mc.gameSettings.keyBindAttack) || Mouse.isButtonDown(0));
+            drawKey(rmb, x0 + (mw + gap) * sc, y0 + cy * sc, mw * sc, mh * sc, sc, isBindDown(mc.gameSettings.keyBindUseItem) || Mouse.isButtonDown(1));
             cy += mh + gap;
         }
 
         // Row 4: SPACE
         if (showSpace.isToggled()) {
             float sh = Math.max(12f, ks * 0.52f);
-            drawKey(space, 0f, cy, totalW, sh, mc.gameSettings.keyBindJump.isKeyDown());
+            drawKey(space, x0, y0 + cy * sc, totalW * sc, sh * sc, sc, isBindDown(mc.gameSettings.keyBindJump));
             cy += sh + gap;
         }
 
         // Row 5: SHIFT
         if (showShift.isToggled()) {
             float sh = Math.max(12f, ks * 0.52f);
-            drawKey(shift, 0f, cy, totalW, sh, mc.gameSettings.keyBindSneak.isKeyDown());
+            drawKey(shift, x0, y0 + cy * sc, totalW * sc, sh * sc, sc, isBindDown(mc.gameSettings.keyBindSneak));
             cy += sh + gap;
         }
-
-        GlStateManager.popMatrix();
 
         float finalH = Math.max(ks, cy - gap);
         this.lastMinX = Math.round(x0);
@@ -150,7 +149,25 @@ public class KeystrokesHUD extends Module implements Moveable {
         this.lastMaxY = Math.round(y0 + finalH * sc);
     }
 
-    private void drawKey(KeyState state, float x, float y, float w, float h, boolean pressed) {
+    private boolean isBindDown(KeyBinding binding) {
+        if (binding == null) return false;
+        if (binding.isKeyDown()) return true;
+        int code = binding.getKeyCode();
+        try {
+            if (code > 0 && code < Keyboard.KEYBOARD_SIZE) {
+                return Keyboard.isKeyDown(code);
+            } else if (code < 0) {
+                int mouseButton = code + 100;
+                if (mouseButton >= 0 && mouseButton < Mouse.getButtonCount()) {
+                    return Mouse.isButtonDown(mouseButton);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private void drawKey(KeyState state, float x, float y, float w, float h, float sc, boolean pressed) {
         final float speed = (float) animSpeed.getInput();
         state.press = AnimationEngine.damp(state.press, pressed ? 1f : 0f, speed);
 
@@ -161,14 +178,14 @@ public class KeystrokesHUD extends Module implements Moveable {
                 Glass.withAlpha(idleBase, alpha),
                 Glass.withAlpha(pressBase, Math.min(255, alpha + 45)),
                 state.press);
-        final float radius = (float) Math.min(cornerRadius.getInput(), Math.min(w, h) * 0.5f);
+        final float radius = (float) Math.min(cornerRadius.getInput() * sc, Math.min(w, h) * 0.5f);
 
         if (shadow.isToggled()) {
-            RRectUtils.drawSmoothShadow(x, y + 1.0, w, h, radius, 5.0, new Color(0, 0, 0, 75));
+            RRectUtils.drawSmoothShadow(x, y + sc, w, h, radius, 5.0 * sc, new Color(0, 0, 0, 75));
         }
 
         if (state.press > 0.05f) {
-            RRectUtils.drawGlow(x, y, w, h, radius, 5.0 * state.press,
+            RRectUtils.drawGlow(x, y, w, h, radius, 5.0 * sc * state.press,
                     Glass.withAlpha(pressBase, Math.round(95 * state.press)));
         }
 
@@ -182,12 +199,18 @@ public class KeystrokesHUD extends Module implements Moveable {
 
         int txt = textColor.getValue();
         float tx = x + w * 0.5f;
-        float ty = y + (h - (float) FontManager.productSans16.height()) * 0.5f + 0.5f;
+        float ty = y + h * 0.5f;
         if ("SPACE".equals(state.label)) {
             float lineW = w * 0.45f;
-            RRectUtils.drawRound(tx - lineW * 0.5f, y + h * 0.5f - 1f, lineW, 2f, 1f, new Color(txt, true));
+            float lineH = Math.max(1.5f, 2f * sc);
+            RRectUtils.drawRound(tx - lineW * 0.5f, ty - lineH * 0.5f, lineW, lineH, lineH * 0.5f, new Color(txt, true));
         } else {
-            FontManager.productSans16.drawCenteredString(state.label, tx, ty, txt);
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(tx, ty, 0f);
+            GlStateManager.scale(sc, sc, 1f);
+            float fh = (float) FontManager.productSans16.height();
+            FontManager.productSans16.drawCenteredString(state.label, 0, -fh * 0.5f + 0.5f, txt);
+            GlStateManager.popMatrix();
         }
     }
 

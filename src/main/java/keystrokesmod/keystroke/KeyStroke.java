@@ -1,19 +1,19 @@
 package keystrokesmod.keystroke;
 
 public class KeyStroke {
-    public static int x;
-    public static int y;
-    public static int currentColorNumber;
-    public static boolean d;
-    public static boolean e;
-    public static boolean f;
+    public static int x = 4;
+    public static int y = 4;
+    public static int currentColorNumber = 0;
+    public static boolean d = true;
+    public static boolean e = true;
+    public static boolean f = true;
 
     public KeyStroke() {
-        x = 0;
-        y = 0;
+        x = 4;
+        y = 4;
         currentColorNumber = 0;
-        d = false;
+        d = true;
         e = true;
-        f = false;
+        f = true;
     }
 }

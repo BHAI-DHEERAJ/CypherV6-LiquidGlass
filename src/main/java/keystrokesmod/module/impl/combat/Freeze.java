@@ -12,7 +12,6 @@ import keystrokesmod.module.setting.impl.ColorSetting;
 import keystrokesmod.module.setting.impl.ModeSetting;
 import keystrokesmod.module.setting.impl.SliderSetting;
 import keystrokesmod.utility.Utils;
-import keystrokesmod.utility.WorldEnv;
 import keystrokesmod.utility.font.FontManager;
 import keystrokesmod.utility.render.AnimationEngine;
 import keystrokesmod.utility.render.Glass;
@@ -30,7 +29,6 @@ import java.awt.Color;
 
 /**
  * Local-world entity freezing tool for single-player testing.
- * Strictly disabled on remote multiplayer servers.
  */
 public class Freeze extends Module {
     private final SliderSetting freezeDuration;
@@ -46,7 +44,7 @@ public class Freeze extends Module {
     private float indicatorAlpha = 0f;
 
     public Freeze() {
-        super("Freeze", category.combat, "Local-world entity freeze tool (single-player only).");
+        super("Freeze", category.combat, "Entity freeze tool.");
         this.registerSetting(freezeDuration = new SliderSetting("Freeze Duration", 3000, 500, 15000, 250, "ms"));
         this.registerSetting(freezeIndicator = new ButtonSetting("Freeze Indicator", true));
         this.registerSetting(highlightEntity = new ButtonSetting("Highlight Entity", true));
@@ -57,11 +55,6 @@ public class Freeze extends Module {
 
     @Override
     public void onEnable() {
-        if (!WorldEnv.isSinglePlayerWorld()) {
-            Utils.sendMessage("&cFreeze is restricted to integrated single-player worlds.");
-            this.disable();
-            return;
-        }
         acquireTarget();
     }
 
@@ -73,14 +66,11 @@ public class Freeze extends Module {
     @EventListener
     public void onWorldChange(WorldChangeEvent event) {
         unfreeze();
-        if (!WorldEnv.isSinglePlayerWorld() && this.isEnabled()) {
-            this.disable();
-        }
     }
 
     @EventListener
     public void onAttack(AttackEntityEvent event) {
-        if (!WorldEnv.isSinglePlayerWorld()) return;
+        if (!Utils.nullCheck()) return;
         if (freezeMode.getInput() == 0 && event.getTarget() instanceof EntityLivingBase) {
             setFrozen((EntityLivingBase) event.getTarget());
         }
@@ -124,10 +114,7 @@ public class Freeze extends Module {
 
     @EventListener
     public void onPreUpdate(PreUpdateEvent event) {
-        if (!WorldEnv.isSinglePlayerWorld()) {
-            this.disable();
-            return;
-        }
+        if (!Utils.nullCheck()) return;
         if (frozenTarget == null) {
             if (freezeMode.getInput() != 0) acquireTarget();
             return;
@@ -147,7 +134,7 @@ public class Freeze extends Module {
 
     @EventListener
     public void onRender2D(Render2DEvent event) {
-        if (!WorldEnv.isSinglePlayerWorld() || !freezeIndicator.isToggled()) return;
+        if (!Utils.nullCheck() || !freezeIndicator.isToggled()) return;
         float target = frozenTarget != null ? 1f : 0f;
         indicatorAlpha = animation.isToggled() ? AnimationEngine.damp(indicatorAlpha, target, 10f) : target;
         if (indicatorAlpha <= 0.02f || frozenTarget == null) return;
@@ -167,7 +154,7 @@ public class Freeze extends Module {
 
     @EventListener
     public void onRender3D(Render3DEvent event) {
-        if (!WorldEnv.isSinglePlayerWorld() || !highlightEntity.isToggled() || frozenTarget == null) return;
+        if (!Utils.nullCheck() || !highlightEntity.isToggled() || frozenTarget == null) return;
         Color c = new Color(indicatorColor.getValue(), true);
         double vx = mc.getRenderManager().viewerPosX;
         double vy = mc.getRenderManager().viewerPosY;

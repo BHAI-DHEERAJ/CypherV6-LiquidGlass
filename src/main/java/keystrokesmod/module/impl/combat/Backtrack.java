@@ -10,7 +10,6 @@ import keystrokesmod.module.setting.impl.ColorSetting;
 import keystrokesmod.module.setting.impl.ModeSetting;
 import keystrokesmod.module.setting.impl.SliderSetting;
 import keystrokesmod.utility.Utils;
-import keystrokesmod.utility.WorldEnv;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.WorldRenderer;
@@ -45,7 +44,7 @@ public class Backtrack extends Module {
     private final Map<Integer, Deque<HistoryEntry>> historyMap = new HashMap<>();
 
     public Backtrack() {
-        super("Backtrack", category.combat, "Single-player position history tracker and trail visualizer.");
+        super("Backtrack", category.combat, "Entity position history tracker and trail visualizer.");
         this.registerSetting(historyDuration = new SliderSetting("History Duration", 600, 100, 2500, 50, "ms"));
         this.registerSetting(maxPositions = new SliderSetting("Max History Positions", 24, 5, 60, 1));
         this.registerSetting(trailOpacity = new SliderSetting("Trail Opacity", 75, 10, 100, 5, "%"));
@@ -59,11 +58,6 @@ public class Backtrack extends Module {
 
     @Override
     public void onEnable() {
-        if (!WorldEnv.isSinglePlayerWorld()) {
-            Utils.sendMessage("&cBacktrack is restricted to integrated single-player worlds.");
-            this.disable();
-            return;
-        }
         historyMap.clear();
     }
 
@@ -75,17 +69,11 @@ public class Backtrack extends Module {
     @EventListener
     public void onWorldChange(WorldChangeEvent event) {
         historyMap.clear();
-        if (!WorldEnv.isSinglePlayerWorld() && this.isEnabled()) {
-            this.disable();
-        }
     }
 
     @EventListener
     public void onPreUpdate(PreUpdateEvent event) {
-        if (!WorldEnv.isSinglePlayerWorld()) {
-            this.disable();
-            return;
-        }
+        if (!Utils.nullCheck()) return;
 
         final long now = System.currentTimeMillis();
         final long maxAge = (long) historyDuration.getInput();
@@ -127,7 +115,7 @@ public class Backtrack extends Module {
 
     @EventListener
     public void onRender3D(Render3DEvent event) {
-        if (!WorldEnv.isSinglePlayerWorld() || historyMap.isEmpty()) {
+        if (!Utils.nullCheck() || historyMap.isEmpty()) {
             return;
         }
 

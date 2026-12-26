@@ -9,7 +9,6 @@ import keystrokesmod.module.setting.impl.ButtonSetting;
 import keystrokesmod.module.setting.impl.ModeSetting;
 import keystrokesmod.module.setting.impl.SliderSetting;
 import keystrokesmod.utility.Utils;
-import keystrokesmod.utility.WorldEnv;
 import keystrokesmod.utility.font.FontManager;
 import keystrokesmod.utility.render.AnimationEngine;
 import keystrokesmod.utility.render.Glass;
@@ -17,7 +16,6 @@ import net.minecraft.client.gui.ScaledResolution;
 
 /**
  * Local-world jump-reset timing module for single-player combat testing.
- * Strictly disabled on remote multiplayer servers.
  */
 public class JumpReset extends Module {
     private final ModeSetting mode;
@@ -33,7 +31,7 @@ public class JumpReset extends Module {
     private float indicatorAlpha = 0f;
 
     public JumpReset() {
-        super("JumpReset", category.combat, "Single-player jump-reset knockback tester.");
+        super("JumpReset", category.combat, "Jump-reset knockback reducer.");
         this.registerSetting(mode = new ModeSetting("Mode", new String[]{"Instant", "Delayed", "Smart"}, 2));
         this.registerSetting(timing = new SliderSetting("Timing", 0, 0, 200, 5, "ms"));
         this.registerSetting(minDamage = new SliderSetting("Minimum Damage", 0.5, 0.0, 10.0, 0.5));
@@ -43,11 +41,6 @@ public class JumpReset extends Module {
 
     @Override
     public void onEnable() {
-        if (!WorldEnv.isSinglePlayerWorld()) {
-            Utils.sendMessage("&cJumpReset is restricted to integrated single-player worlds.");
-            this.disable();
-            return;
-        }
         lastHealth = mc.thePlayer != null ? mc.thePlayer.getHealth() : 20f;
     }
 
@@ -55,17 +48,11 @@ public class JumpReset extends Module {
     public void onWorldChange(WorldChangeEvent event) {
         scheduledJumpAt = 0L;
         lastHurtTime = 0;
-        if (!WorldEnv.isSinglePlayerWorld() && this.isEnabled()) {
-            this.disable();
-        }
     }
 
     @EventListener
     public void onPreUpdate(PreUpdateEvent event) {
-        if (!WorldEnv.isSinglePlayerWorld()) {
-            this.disable();
-            return;
-        }
+        if (!Utils.nullCheck()) return;
 
         final float currentHealth = mc.thePlayer.getHealth();
         final float dmgTaken = Math.max(0f, lastHealth - currentHealth);
@@ -97,7 +84,7 @@ public class JumpReset extends Module {
 
     @EventListener
     public void onRender2D(Render2DEvent event) {
-        if (!WorldEnv.isSinglePlayerWorld() || !visualIndicator.isToggled()) return;
+        if (!Utils.nullCheck() || !visualIndicator.isToggled()) return;
         boolean active = (System.currentTimeMillis() - lastActiveMs) < 350L;
         indicatorAlpha = AnimationEngine.damp(indicatorAlpha, active ? 1f : 0f, 12f);
         if (indicatorAlpha <= 0.02f) return;

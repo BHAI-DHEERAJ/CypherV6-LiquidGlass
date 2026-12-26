@@ -9,7 +9,6 @@ import keystrokesmod.module.Module;
 import keystrokesmod.module.setting.impl.ButtonSetting;
 import keystrokesmod.module.setting.impl.SliderSetting;
 import keystrokesmod.utility.Utils;
-import keystrokesmod.utility.WorldEnv;
 import keystrokesmod.utility.font.FontManager;
 import keystrokesmod.utility.render.AnimationEngine;
 import keystrokesmod.utility.render.Glass;
@@ -33,7 +32,7 @@ public class BlockHit extends Module {
     private float indicatorAlpha = 0f;
 
     public BlockHit() {
-        super("BlockHit", category.combat, "Single-player automatic sword block-hit helper.");
+        super("BlockHit", category.combat, "Automatic sword block-hit helper.");
         this.registerSetting(blockTiming = new SliderSetting("Block Timing", 20, 0, 200, 5, "ms"));
         this.registerSetting(blockDuration = new SliderSetting("Block Duration", 120, 40, 400, 10, "ms"));
         this.registerSetting(visualIndicator = new ButtonSetting("Visual Indicator", true));
@@ -42,10 +41,6 @@ public class BlockHit extends Module {
 
     @Override
     public void onEnable() {
-        if (!WorldEnv.isSinglePlayerWorld()) {
-            Utils.sendMessage("&cBlockHit is restricted to integrated single-player worlds.");
-            this.disable();
-        }
     }
 
     @Override
@@ -57,14 +52,11 @@ public class BlockHit extends Module {
     @EventListener
     public void onWorldChange(WorldChangeEvent event) {
         releaseBlock();
-        if (!WorldEnv.isSinglePlayerWorld() && this.isEnabled()) {
-            this.disable();
-        }
     }
 
     @EventListener
     public void onAttack(AttackEntityEvent event) {
-        if (!WorldEnv.isSinglePlayerWorld() || mc.currentScreen != null) return;
+        if (!Utils.nullCheck() || mc.currentScreen != null) return;
         if (!holdingSword()) return;
         long now = System.currentTimeMillis();
         pendingBlockAt = now + (long) blockTiming.getInput();
@@ -72,10 +64,7 @@ public class BlockHit extends Module {
 
     @EventListener
     public void onPreUpdate(PreUpdateEvent event) {
-        if (!WorldEnv.isSinglePlayerWorld()) {
-            this.disable();
-            return;
-        }
+        if (!Utils.nullCheck()) return;
         long now = System.currentTimeMillis();
         if (pendingBlockAt > 0L && now >= pendingBlockAt) {
             pendingBlockAt = 0L;
@@ -93,7 +82,7 @@ public class BlockHit extends Module {
 
     @EventListener
     public void onRender2D(Render2DEvent event) {
-        if (!WorldEnv.isSinglePlayerWorld() || !visualIndicator.isToggled()) return;
+        if (!Utils.nullCheck() || !visualIndicator.isToggled()) return;
         float target = blockingByModule ? 1f : 0f;
         indicatorAlpha = animation.isToggled() ? AnimationEngine.damp(indicatorAlpha, target, 12f) : target;
         if (indicatorAlpha <= 0.02f) return;

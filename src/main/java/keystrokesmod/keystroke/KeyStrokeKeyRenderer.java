@@ -5,6 +5,7 @@ import java.awt.Color;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.settings.KeyBinding;
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
 
 public class KeyStrokeKeyRenderer {
     private Minecraft a = Minecraft.getMinecraft();
@@ -22,9 +23,36 @@ public class KeyStrokeKeyRenderer {
         this.d = k;
     }
 
+    private boolean isPressed() {
+        if (this.keyBinding.isKeyDown()) return true;
+        int code = this.keyBinding.getKeyCode();
+        try {
+            if (code > 0 && code < Keyboard.KEYBOARD_SIZE) {
+                return Keyboard.isKeyDown(code);
+            } else if (code < 0) {
+                int btn = code + 100;
+                return btn >= 0 && btn < Mouse.getButtonCount() && Mouse.isButtonDown(btn);
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private String getKeyLabel() {
+        int code = this.keyBinding.getKeyCode();
+        if (code > 0 && code < Keyboard.KEYBOARD_SIZE) {
+            String name = Keyboard.getKeyName(code);
+            return name != null ? name : "?";
+        } else if (code < 0) {
+            int btn = code + 100;
+            return btn == 0 ? "LMB" : (btn == 1 ? "RMB" : "M" + (btn + 1));
+        }
+        return "?";
+    }
+
     public void renderKey(int l, int m, int color) {
-        boolean o = Keyboard.isKeyDown(this.keyBinding.getKeyCode()) || this.keyBinding.isKeyDown();
-        String p = Keyboard.getKeyName(this.keyBinding.getKeyCode());
+        boolean o = isPressed();
+        String p = getKeyLabel();
         if (o != this.e) {
             this.e = o;
             this.f = System.currentTimeMillis();
@@ -51,6 +79,7 @@ public class KeyStrokeKeyRenderer {
             net.minecraft.client.gui.Gui.drawRect(l + this.c + 21, m + this.d, l + this.c + 22, m + this.d + 22, c);
         }
 
-        this.a.fontRendererObj.drawString(p, l + this.c + 8, m + this.d + 8, -16777216 + ((int) ((double) q * this.h) << 16) + ((int) ((double) r * this.h) << 8) + (int) ((double) s * this.h));
+        int textW = this.a.fontRendererObj.getStringWidth(p);
+        this.a.fontRendererObj.drawString(p, l + this.c + (22 - textW) / 2, m + this.d + 8, -16777216 + ((int) ((double) q * this.h) << 16) + ((int) ((double) r * this.h) << 8) + (int) ((double) s * this.h));
     }
 }

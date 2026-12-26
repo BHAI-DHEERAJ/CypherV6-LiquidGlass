@@ -1,16 +1,15 @@
 package keystrokesmod.mixins.impl.render;
 
-import keystrokesmod.module.ModuleManager;
-import keystrokesmod.module.impl.client.Settings;
+import keystrokesmod.module.impl.render.CustomCape;
 import keystrokesmod.utility.RotationUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.entity.RenderPlayer;
 import net.minecraft.client.renderer.entity.layers.LayerCape;
-import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EnumPlayerModelParts;
 import net.minecraft.util.MathHelper;
+import net.minecraft.util.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
 import org.spongepowered.asm.mixin.*;
 
@@ -27,43 +26,49 @@ public abstract class MixinLayerCape {
 
     /**
      * @author strangerrrs
-     * @reason mixin do render layer
+     * @reason mixin do render layer with CustomCape support
      */
     @Overwrite
-    public void doRenderLayer(@NotNull AbstractClientPlayer p_doRenderLayer_1_, float p_doRenderLayer_2_, float p_doRenderLayer_3_, float p_doRenderLayer_4_, float p_doRenderLayer_5_, float p_doRenderLayer_6_, float p_doRenderLayer_7_, float p_doRenderLayer_8_) {
-        if (p_doRenderLayer_1_.hasPlayerInfo() && !p_doRenderLayer_1_.isInvisible() && p_doRenderLayer_1_.isWearing(EnumPlayerModelParts.CAPE) && p_doRenderLayer_1_.getLocationCape() != null) {
+    public void doRenderLayer(@NotNull AbstractClientPlayer player, float p_doRenderLayer_2_, float p_doRenderLayer_3_, float partialTicks, float p_doRenderLayer_5_, float p_doRenderLayer_6_, float p_doRenderLayer_7_, float p_doRenderLayer_8_) {
+        boolean isLocalPlayer = player.equals(Minecraft.getMinecraft().thePlayer);
+        ResourceLocation capeLocation = isLocalPlayer ? CustomCape.getActiveCape() : null;
+        if (capeLocation == null) {
+            capeLocation = player.getLocationCape();
+        }
+
+        if (player.hasPlayerInfo() && !player.isInvisible() && player.isWearing(EnumPlayerModelParts.CAPE) && capeLocation != null) {
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-            this.playerRenderer.bindTexture(p_doRenderLayer_1_.getLocationCape());
+            this.playerRenderer.bindTexture(capeLocation);
             GlStateManager.pushMatrix();
             GlStateManager.translate(0.0F, 0.0F, 0.125F);
-            double lvt_9_1_ = p_doRenderLayer_1_.prevChasingPosX + (p_doRenderLayer_1_.chasingPosX - p_doRenderLayer_1_.prevChasingPosX) * (double)p_doRenderLayer_4_ - (p_doRenderLayer_1_.prevPosX + (p_doRenderLayer_1_.posX - p_doRenderLayer_1_.prevPosX) * (double)p_doRenderLayer_4_);
-            double lvt_11_1_ = p_doRenderLayer_1_.prevChasingPosY + (p_doRenderLayer_1_.chasingPosY - p_doRenderLayer_1_.prevChasingPosY) * (double)p_doRenderLayer_4_ - (p_doRenderLayer_1_.prevPosY + (p_doRenderLayer_1_.posY - p_doRenderLayer_1_.prevPosY) * (double)p_doRenderLayer_4_);
-            double lvt_13_1_ = p_doRenderLayer_1_.prevChasingPosZ + (p_doRenderLayer_1_.chasingPosZ - p_doRenderLayer_1_.prevChasingPosZ) * (double)p_doRenderLayer_4_ - (p_doRenderLayer_1_.prevPosZ + (p_doRenderLayer_1_.posZ - p_doRenderLayer_1_.prevPosZ) * (double)p_doRenderLayer_4_);
-            float lvt_15_1_;
-            if (p_doRenderLayer_1_ instanceof EntityPlayer && p_doRenderLayer_1_.equals(Minecraft.getMinecraft().thePlayer)) {
-                lvt_15_1_ = RotationUtils.prevRenderYaw + (RotationUtils.renderYaw - RotationUtils.prevRenderYaw) * p_doRenderLayer_4_;
+            double dX = player.prevChasingPosX + (player.chasingPosX - player.prevChasingPosX) * (double) partialTicks - (player.prevPosX + (player.posX - player.prevPosX) * (double) partialTicks);
+            double dY = player.prevChasingPosY + (player.chasingPosY - player.prevChasingPosY) * (double) partialTicks - (player.prevPosY + (player.posY - player.prevPosY) * (double) partialTicks);
+            double dZ = player.prevChasingPosZ + (player.chasingPosZ - player.prevChasingPosZ) * (double) partialTicks - (player.prevPosZ + (player.posZ - player.prevPosZ) * (double) partialTicks);
+            float yaw;
+            if (isLocalPlayer) {
+                yaw = RotationUtils.prevRenderYaw + (RotationUtils.renderYaw - RotationUtils.prevRenderYaw) * partialTicks;
             } else {
-                lvt_15_1_ = p_doRenderLayer_1_.prevRenderYawOffset + (p_doRenderLayer_1_.renderYawOffset - p_doRenderLayer_1_.prevRenderYawOffset) * p_doRenderLayer_4_;
+                yaw = player.prevRenderYawOffset + (player.renderYawOffset - player.prevRenderYawOffset) * partialTicks;
             }
-            double lvt_16_1_ = (double)MathHelper.sin(lvt_15_1_ * 3.1415927F / 180.0F);
-            double lvt_18_1_ = (double)(-MathHelper.cos(lvt_15_1_ * 3.1415927F / 180.0F));
-            float lvt_20_1_ = (float)lvt_11_1_ * 10.0F;
-            lvt_20_1_ = MathHelper.clamp_float(lvt_20_1_, -6.0F, 32.0F);
-            float lvt_21_1_ = (float)(lvt_9_1_ * lvt_16_1_ + lvt_13_1_ * lvt_18_1_) * 100.0F;
-            float lvt_22_1_ = (float)(lvt_9_1_ * lvt_18_1_ - lvt_13_1_ * lvt_16_1_) * 100.0F;
-            if (lvt_21_1_ < 0.0F) {
-                lvt_21_1_ = 0.0F;
-            }
-
-            float lvt_23_1_ = p_doRenderLayer_1_.prevCameraYaw + (p_doRenderLayer_1_.cameraYaw - p_doRenderLayer_1_.prevCameraYaw) * p_doRenderLayer_4_;
-            lvt_20_1_ += MathHelper.sin((p_doRenderLayer_1_.prevDistanceWalkedModified + (p_doRenderLayer_1_.distanceWalkedModified - p_doRenderLayer_1_.prevDistanceWalkedModified) * p_doRenderLayer_4_) * 6.0F) * 32.0F * lvt_23_1_;
-            if (p_doRenderLayer_1_.isSneaking()) {
-                lvt_20_1_ += 25.0F;
+            double sin = (double) MathHelper.sin(yaw * 3.1415927F / 180.0F);
+            double cos = (double) (-MathHelper.cos(yaw * 3.1415927F / 180.0F));
+            float pitchOffset = (float) dY * 10.0F;
+            pitchOffset = MathHelper.clamp_float(pitchOffset, -6.0F, 32.0F);
+            float forward = (float) (dX * sin + dZ * cos) * 100.0F;
+            float side = (float) (dX * cos - dZ * sin) * 100.0F;
+            if (forward < 0.0F) {
+                forward = 0.0F;
             }
 
-            GlStateManager.rotate(6.0F + lvt_21_1_ / 2.0F + lvt_20_1_, 1.0F, 0.0F, 0.0F);
-            GlStateManager.rotate(lvt_22_1_ / 2.0F, 0.0F, 0.0F, 1.0F);
-            GlStateManager.rotate(-lvt_22_1_ / 2.0F, 0.0F, 1.0F, 0.0F);
+            float cameraYaw = player.prevCameraYaw + (player.cameraYaw - player.prevCameraYaw) * partialTicks;
+            pitchOffset += MathHelper.sin((player.prevDistanceWalkedModified + (player.distanceWalkedModified - player.prevDistanceWalkedModified) * partialTicks) * 6.0F) * 32.0F * cameraYaw;
+            if (player.isSneaking()) {
+                pitchOffset += 25.0F;
+            }
+
+            GlStateManager.rotate(6.0F + forward / 2.0F + pitchOffset, 1.0F, 0.0F, 0.0F);
+            GlStateManager.rotate(side / 2.0F, 0.0F, 0.0F, 1.0F);
+            GlStateManager.rotate(-side / 2.0F, 0.0F, 1.0F, 0.0F);
             GlStateManager.rotate(180.0F, 0.0F, 1.0F, 0.0F);
             this.playerRenderer.getMainModel().renderCape(0.0625F);
             GlStateManager.popMatrix();
