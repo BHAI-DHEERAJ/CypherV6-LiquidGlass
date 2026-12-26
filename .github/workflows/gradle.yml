@@ -1,0 +1,119 @@
+# This workflow uses actions that are not certified by GitHub.
+# They are provided by a third-party and are governed by
+# separate terms of service, privacy policy, and support
+# documentation.
+# This workflow will build a Java project with Gradle and cache/restore any dependencies to improve the workflow execution time
+# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-java-with-gradle
+
+name: Java CI with Gradle
+
+on:
+  push:
+    paths:
+      - '**.java'
+      - '**.json'
+      - 'gradle**'
+      - 'build.gradle'
+      - '.github/workflows/**'
+      - 'scripts/**'
+  pull_request:
+    paths:
+      - '**.java'
+      - '**.json'
+      - 'gradle**'
+      - 'build.gradle'
+      - '.github/workflows/**'
+      - 'scripts/**'
+  # Makes it possible to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+
+    - name: Validate Gradle wrapper
+      uses: gradle/actions/wrapper-validation@v6
+
+    - name: Set up JDK 8
+      uses: actions/setup-java@v6
+      with:
+        distribution: 'temurin'
+        java-version: '8'
+        cache: 'gradle'
+    - name: Grant execute permission for gradlew
+      run: chmod +x gradlew
+
+    - name: Setup Gradle
+      uses: gradle/actions/setup-gradle@v6
+
+    # No pipe into tee here: a pipeline reports the status of its last command, so
+    # `./gradlew build | tee log` would report tee's exit code and a compile error would
+    # sail through as a green build with no jar. Keep the exit code honest.
+    # The exit code is still the build's: the log is captured first, then replayed, then the captured
+    # status is returned. `set +e` is needed because a failing gradle must not stop the job before the
+    # annotations are emitted, and the trailing exit re-raises its code so the job still goes red.
+    - name: Execute Gradle build
+      shell: bash
+      run: |
+        set +e
+        ./gradlew build --stacktrace 2>&1 | tee gradle-build.log
+        STATUS=${PIPESTATUS[0]}
+        chmod +x scripts/annotate-build-errors.sh
+        bash scripts/annotate-build-errors.sh gradle-build.log || true
+        exit $STATUS
+
+    - name: Send JAR to Discord Webhook
+      # 'secrets' is not an allowed context in a step-level if, so the secret check lives in the
+      # script. continue-on-error keeps a notification outage from failing a green build.
+      if: github.event_name == 'push'
+      continue-on-error: true
+      env:
+        DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        GITHUB_SHA: ${{ github.sha }}
+        GITHUB_REF: ${{ github.ref }}
+        GITHUB_REPOSITORY: ${{ github.repository }}
+        GIT_COMMIT_AUTHOR: ${{ github.event.head_commit.author.name }}
+        GIT_COMMIT_URL: ${{ github.event.head_commit.url }}
+        GIT_COMMIT_TIMESTAMP: ${{ github.event.head_commit.timestamp }}
+        GIT_COMMIT_ID: ${{ github.event.head_commit.id }}
+        GIT_COMMIT_COMMENT_COUNT: ${{ github.event.head_commit.comment_count }}
+      run: |
+        if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+          echo "DISCORD_WEBHOOK_URL is not configured, skipping notification."
+          exit 0
+        fi
+        JAR_PATH=$(find build/libs -name "*.jar" | head -n 1)
+        if [ -z "$JAR_PATH" ]; then
+          echo "No JAR file found"
+          exit 1
+        fi
+        FILENAME=$(basename $JAR_PATH)
+        curl -X POST -H "Content-Type: multipart/form-data" \
+          -F "file=@$JAR_PATH" \
+          -F "payload_json={\"content\":\"$GIT_COMMIT_AUTHOR pushed $GIT_COMMIT_COMMENT_COUNT changes to the repository $GITHUB_REPOSITORY on branch $GITHUB_REF. Commit URL: $GIT_COMMIT_URL\"}" \
+          $DISCORD_WEBHOOK_URL
+          
+    - name: Find Correct JAR
+      id: findjar
+      run: |
+        output="$(find build/libs/ ! -name "*-sources.jar" -type f -printf "%f\n" | head -n 1)"
+        if [ -z "$output" ]; then
+          echo "No JAR found in build/libs"
+          exit 1
+        fi
+        echo "jarname=$output" >> "$GITHUB_OUTPUT"
+        
+    - name: Upload Build Artifacts
+      if: steps.findjar.outcome == 'success'
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ steps.findjar.outputs.jarname }}
+        path: build/libs/${{ steps.findjar.outputs.jarname }}
+        if-no-files-found: error
