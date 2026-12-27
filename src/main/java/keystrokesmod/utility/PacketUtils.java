@@ -79,9 +79,11 @@ public class PacketUtils {
                 // Removed on the way out: holding the reference any longer would keep a packet alive
                 // past its use and make a later, identical instance look like a replay.
                 removeReplayed(packet);
+                skipReceiveEvent.remove(casted);
             }
         } catch (ThreadQuickExitException ignored) {
         } catch (Exception e) {
+            skipReceiveEvent.remove(packet);
             ExploitFixer.onBadPacket(packet, e);
         }
     }

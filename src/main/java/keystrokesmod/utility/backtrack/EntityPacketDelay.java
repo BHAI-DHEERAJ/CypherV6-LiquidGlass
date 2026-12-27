@@ -328,7 +328,7 @@ public final class EntityPacketDelay {
             }
 
             queue.poll();
-            PacketUtils.receivePacket(head.getPacket());
+            PacketUtils.receivePacketNoEvent(head.getPacket());
             released++;
         }
 
@@ -352,7 +352,7 @@ public final class EntityPacketDelay {
             return false;
         }
 
-        PacketUtils.receivePacket(head.getPacket());
+        PacketUtils.receivePacketNoEvent(head.getPacket());
         return true;
     }
 
@@ -360,7 +360,7 @@ public final class EntityPacketDelay {
     public void flush() {
         TimedPacket timed;
         while ((timed = queue.poll()) != null) {
-            PacketUtils.receivePacket(timed.getPacket());
+            PacketUtils.receivePacketNoEvent(timed.getPacket());
         }
 
         stop();
