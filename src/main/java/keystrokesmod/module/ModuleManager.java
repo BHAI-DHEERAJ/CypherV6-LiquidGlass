@@ -60,6 +60,7 @@ public class ModuleManager {
     public static FreeLook freeLook;
     public static Freelook freelook;
     public static ChestStealer chestStealer;
+    public static AutoContainer autoContainer;
     public static Sprint sprint;
     public static RotationHandler rotationHandler;
     public static CustomCape customCape;
@@ -176,6 +177,7 @@ public class ModuleManager {
         // player
         this.addModule(blink = new Blink());
         this.addModule(chestStealer = new ChestStealer());
+        this.addModule(autoContainer = new AutoContainer());
         this.addModule(new Freecam());
 
         // render

@@ -4,6 +4,7 @@ import keystrokesmod.Client;
 import keystrokesmod.event.client.ClickEvent;
 import keystrokesmod.event.client.PreTickEvent;
 import keystrokesmod.event.client.RightClickEvent;
+import keystrokesmod.module.impl.player.AutoContainer;
 import keystrokesmod.module.impl.render.FreeLook;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.MovingObjectPosition;
@@ -31,6 +32,13 @@ public abstract class MixinMinecraft {
             shift = At.Shift.BY, by = 2
     ))
     private void onRunTick$usingWhileDigging(CallbackInfo ci) {
+    }
+
+    @Inject(method = "clickMouse", at = @At("HEAD"), cancellable = true)
+    private void cypher$cancelAutoContainerClick(CallbackInfo ci) {
+        if (AutoContainer.cancelClickMouse()) {
+            ci.cancel();
+        }
     }
 
     @Inject(method = "clickMouse", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/entity/EntityPlayerSP;swingItem()V"), cancellable = true)
@@ -68,6 +76,9 @@ public abstract class MixinMinecraft {
             target = "Lorg/lwjgl/input/Mouse;next()Z", shift = At.Shift.BEFORE), remap = false)
     private void onMouseEvent(CallbackInfo ci) {
         if (Mouse.getEventButton() >= 0) {
+            if (Mouse.getEventButton() == 0 && Mouse.getEventButtonState()) {
+                AutoContainer.onLeftMousePress();
+            }
             return;
         }
 
