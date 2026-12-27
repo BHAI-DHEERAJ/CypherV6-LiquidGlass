@@ -84,6 +84,7 @@ public class ModuleManager {
     public static HitLog hitLog;
     public static InvMove invMove;
     public static SafeWalk safeWalk;
+    public static Bridging bridging;
     public static BedWars bedwars;
     public static BedESP bedESP;
     public static ItemPhysics itemPhysics;
@@ -195,6 +196,7 @@ public class ModuleManager {
 
         // world
         this.addModule(safeWalk = new SafeWalk());
+        this.addModule(bridging = new Bridging());
         this.addModule(antiBot = new AntiBot());
         this.addModule(bedAura = new BedAura());
         this.addModule(scaffold = new Scaffold());
