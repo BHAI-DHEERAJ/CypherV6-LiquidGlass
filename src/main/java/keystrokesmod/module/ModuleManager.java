@@ -27,6 +27,7 @@ public class ModuleManager {
     public static Module antiBot;
     public static NoSlow noSlow;
     public static KillAura killAura;
+    public static HitFlick hitFlick;
     public static AuraLB auraLB;
     public static SprintLB sprintLB;
     public static ArmorStandChams armorStandChams;
@@ -127,6 +128,7 @@ public class ModuleManager {
         this.addModule(hitBox = new HitBox());
         this.addModule(hitSelect = new HitSelect());
         this.addModule(killAura = new KillAura());
+        this.addModule(hitFlick = new HitFlick());
         this.addModule(new LBAura());
         this.addModule(legitAura = new LegitAura());
         this.addModule(fakePlayer = new FakePlayer());
