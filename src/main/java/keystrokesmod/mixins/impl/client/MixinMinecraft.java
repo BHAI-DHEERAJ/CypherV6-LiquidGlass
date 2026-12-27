@@ -36,7 +36,7 @@ public abstract class MixinMinecraft {
 
     @Inject(method = "clickMouse", at = @At("HEAD"), cancellable = true)
     private void cypher$cancelAutoContainerClick(CallbackInfo ci) {
-        if (AutoContainer.cancelClickMouse()) {
+        if (AutoContainer.onLeftClick()) {
             ci.cancel();
         }
     }
@@ -76,9 +76,6 @@ public abstract class MixinMinecraft {
             target = "Lorg/lwjgl/input/Mouse;next()Z", shift = At.Shift.BEFORE), remap = false)
     private void onMouseEvent(CallbackInfo ci) {
         if (Mouse.getEventButton() >= 0) {
-            if (Mouse.getEventButton() == 0 && Mouse.getEventButtonState()) {
-                AutoContainer.onLeftMousePress();
-            }
             return;
         }
 

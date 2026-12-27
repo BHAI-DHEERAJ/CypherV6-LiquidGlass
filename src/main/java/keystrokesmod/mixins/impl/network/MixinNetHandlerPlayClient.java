@@ -5,10 +5,12 @@ import keystrokesmod.Client;
 import keystrokesmod.event.player.PostVelocityEvent;
 import keystrokesmod.event.player.PreVelocityEvent;
 import keystrokesmod.module.ModuleManager;
+import keystrokesmod.module.impl.player.AutoContainer;
 import keystrokesmod.utility.Reflection;
 import keystrokesmod.utility.Utils;
 import net.minecraft.client.network.NetHandlerPlayClient;
 import net.minecraft.network.play.server.S12PacketEntityVelocity;
+import net.minecraft.network.play.server.S2DPacketOpenWindow;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -44,5 +46,10 @@ public abstract class MixinNetHandlerPlayClient {
         if (packet.getEntityID() == Client.mc.thePlayer.getEntityId()) {
             Client.EVENT_BUS.post(new PostVelocityEvent());
         }
+    }
+
+    @Inject(method = "handleOpenWindow", at = @At("RETURN"))
+    public void onPostHandleOpenWindow(S2DPacketOpenWindow packet, CallbackInfo ci) {
+        AutoContainer.onContainerOpened();
     }
 }
