@@ -50,6 +50,7 @@ public class ModuleManager {
     public static TargetStrafe targetStrafe;
     public static HitSelect hitSelect;
     public static NoHurtCam noHurtCam;
+    public static HitDelayFix hitDelayFix;
     public static NoCameraClip noCameraClip;
     public static CustomName customName;
     public static CustomFOV customFOV;
@@ -183,6 +184,7 @@ public class ModuleManager {
         this.addModule(noBackground = new NoBackground());
         this.addModule(noCameraClip = new NoCameraClip());
         this.addModule(noHurtCam = new NoHurtCam());
+        this.addModule(hitDelayFix = new HitDelayFix());
         this.addModule(particles = new Particles());
         this.addModule(playerESP = new PlayerESP());
         this.addModule(potions = new Potions());
