@@ -96,6 +96,9 @@ public class ModuleManager {
     public static AutoParkour autoParkour;
     public static Derp derp;
     public static Backtrack backtrack;
+    public static PingSpoof pingSpoof;
+    public static FakeLag fakeLag;
+    public static AntiCombo antiCombo;
     public static Freeze freeze;
     public static BlockHit blockHit;
     public static JumpReset jumpReset;
@@ -128,6 +131,9 @@ public class ModuleManager {
         this.addModule(rageBot = new RageBot());
         this.addModule(reach = new Reach());
         this.addModule(backtrack = new Backtrack());
+        this.addModule(pingSpoof = new PingSpoof());
+        this.addModule(fakeLag = new FakeLag());
+        this.addModule(antiCombo = new AntiCombo());
         this.addModule(freeze = new Freeze());
         this.addModule(blockHit = new BlockHit());
         this.addModule(jumpReset = new JumpReset());
