@@ -8,7 +8,6 @@ import keystrokesmod.module.Module;
 import keystrokesmod.module.setting.impl.ButtonSetting;
 import keystrokesmod.module.setting.impl.DescriptionSetting;
 import keystrokesmod.module.setting.impl.SliderSetting;
-import keystrokesmod.module.setting.impl.StringSetting;
 import keystrokesmod.utility.Utils;
 import net.minecraft.client.gui.inventory.GuiChest;
 import net.minecraft.inventory.ContainerChest;
@@ -17,7 +16,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.network.play.client.C09PacketHeldItemChange;
 
 public class AutoBedwars extends Module {
-    private final StringSetting password = new StringSetting("Password", "dheeraj");
     private final ButtonSetting autoLogin = new ButtonSetting("Auto Login", true);
     private final ButtonSetting autoJoin = new ButtonSetting("Auto Join BedWars", true);
     private final ButtonSetting autoRejoin = new ButtonSetting("Auto Rejoin", true);
@@ -32,8 +30,8 @@ public class AutoBedwars extends Module {
 
     public AutoBedwars() {
         super("AutoBedwars", category.minigames, "Auto login + auto join MineBerry BedWars.");
-        this.registerSetting(new DescriptionSetting("MineBerry auto queue."));
-        this.registerSetting(password, autoLogin, autoJoin, autoRejoin, clickDelay);
+        this.registerSetting(new DescriptionSetting("MineBerry auto queue (/login dheeraj)."));
+        this.registerSetting(autoLogin, autoJoin, autoRejoin, clickDelay);
     }
 
     @Override
@@ -72,11 +70,11 @@ public class AutoBedwars extends Module {
 
         if (autoLogin.isToggled()) {
             if (!loginSent && (msg.contains("/login") || msg.contains("please login") || msg.contains("you must login"))) {
-                sendCommand("/login " + password.getValue());
+                sendCommand("/login " + "dheeraj");
                 loginSent = true;
             }
             if (!registerSent && (msg.contains("/register") || msg.contains("/reg"))) {
-                sendCommand("/reg " + password.getValue() + " " + password.getValue());
+                sendCommand("/reg " + "dheeraj" + " " + "dheeraj");
                 registerSent = true;
             }
         }
@@ -95,7 +93,7 @@ public class AutoBedwars extends Module {
 
         // Fallback: try login once shortly after join if chat prompt was missed.
         if (autoLogin.isToggled() && !loginSent && now - joinedWorldMs > 3000 && now - joinedWorldMs < 4000) {
-            sendCommand("/login " + password.getValue());
+            sendCommand("/login " + "dheeraj");
             loginSent = true;
             lastActionMs = now;
             return;
