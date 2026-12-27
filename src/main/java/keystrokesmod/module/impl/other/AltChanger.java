@@ -46,8 +46,8 @@ public class AltChanger extends Module {
         try {
             Session session = new Session(cleaned,
                     UUID.nameUUIDFromBytes(("OfflinePlayer:" + cleaned).getBytes(StandardCharsets.UTF_8)).toString(),
-                    "",
-                    Session.Type.LEGACY);
+                    "0",
+                    "legacy");
 
             Minecraft mc = Minecraft.getMinecraft();
             Field sessionField = findSessionField();
