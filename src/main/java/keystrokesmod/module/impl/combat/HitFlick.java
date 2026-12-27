@@ -13,9 +13,9 @@ import keystrokesmod.module.setting.impl.SliderSetting;
 import keystrokesmod.utility.Utils;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.network.play.client.C05PacketPlayerLook;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.MovingObjectPosition;
+import net.minecraft.network.play.client.C03PacketPlayer;
 
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -46,7 +46,7 @@ public class HitFlick extends Module {
     public void onDisable() {
         if (state == State.WAIT_ATTACK && mc != null && mc.thePlayer != null) {
             mc.thePlayer.sendQueue.addToSendQueue(
-                    new C05PacketPlayerLook(restoreYaw, restorePitch, mc.thePlayer.onGround));
+                    new C03PacketPlayer.C05PacketPlayerLook(restoreYaw, restorePitch, mc.thePlayer.onGround));
         }
         reset();
     }
@@ -154,7 +154,7 @@ public class HitFlick extends Module {
                 return;
             }
             mc.thePlayer.sendQueue.addToSendQueue(
-                    new C05PacketPlayerLook(flickYaw, restorePitch, mc.thePlayer.onGround));
+                    new C03PacketPlayer.C05PacketPlayerLook(flickYaw, restorePitch, mc.thePlayer.onGround));
             state = State.WAIT_ATTACK;
             return;
         }
@@ -162,7 +162,7 @@ public class HitFlick extends Module {
         // Restore is sent after onUpdateWalkingPlayer's rotation packet, so it is the last
         // rotation the server sees before the delayed attack packet.
         mc.thePlayer.sendQueue.addToSendQueue(
-                new C05PacketPlayerLook(restoreYaw, restorePitch, mc.thePlayer.onGround));
+                new C03PacketPlayer.C05PacketPlayerLook(restoreYaw, restorePitch, mc.thePlayer.onGround));
 
         Entity target = pendingTarget;
         reset();
