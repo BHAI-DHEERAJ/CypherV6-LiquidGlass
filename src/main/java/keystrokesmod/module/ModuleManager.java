@@ -77,6 +77,7 @@ public class ModuleManager {
     public static HudChat hudChat;
     public static SwingModel swingModel;
     public static ChatAI chatAI;
+    public static AltChanger altChanger;
     public static ModuleNotification moduleNotification;
     public static Optimize optimize;
     public static ToggleSprint toggleSprint;
@@ -169,6 +170,7 @@ public class ModuleManager {
         // On by default: the point of the module is to replace the vanilla log, which leaves the
         // reply unusable if it starts off and nobody finds it.
         hudChat.enable();
+        this.addModule(altChanger = new AltChanger());
         this.addModule(chatAI = new ChatAI());
 
         // player
