@@ -86,6 +86,7 @@ public class ModuleManager {
     public static SafeWalk safeWalk;
     public static Bridging bridging;
     public static BedWars bedwars;
+    public static AutoBedwars autoBedwars;
     public static BedESP bedESP;
     public static ItemPhysics itemPhysics;
     public static SlowSwing slowSwing;
@@ -137,6 +138,7 @@ public class ModuleManager {
 
         // minigames
         this.addModule(bedwars = new BedWars());
+        this.addModule(autoBedwars = new AutoBedwars());
         this.addModule(new DuelsStats());
         this.addModule(autoGG = new AutoGG());
 
