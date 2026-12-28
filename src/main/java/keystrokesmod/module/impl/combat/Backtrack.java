@@ -56,6 +56,9 @@ public class Backtrack extends Module {
     private final ButtonSetting connector = new ButtonSetting("Connector", true);
     private final ButtonSetting trail = new ButtonSetting("Trail", true);
     private final ButtonSetting indicator = new ButtonSetting("Indicator", true);
+    private final ButtonSetting scanEffect = new ButtonSetting("Scan effect", true, "Animated scan line around target");
+    private final ButtonSetting hitMarker = new ButtonSetting("Hit marker", true, "Show hit marker on successful hit");
+    private final SliderSetting animationSpeed = new SliderSetting("Animation speed", 1.0, 0.1, 3.0, 0.1, "x");
 
     private final EntityPacketDelay delay = new EntityPacketDelay();
     private final Queue<QueuedHit> queuedHits = new ConcurrentLinkedQueue<>();
@@ -64,12 +67,14 @@ public class Backtrack extends Module {
     private EntityPlayer target;
     private long nextQueuedSendMs;
     private long lastTrailMs;
+    private long hitMarkerTime = 0L;
+    private int consecutiveHits = 0;
 
     public Backtrack() {
         super("Backtrack", category.combat,
                 "Delays inbound target packets for a ghost/lag window and queues out-of-range attacks.");
         this.registerSetting(maxDelay, range, queueHits, releaseDistance, hitTimeout, maxQueued,
-                ghostBox, realPosBox, connector, trail, indicator);
+                ghostBox, realPosBox, connector, trail, indicator, scanEffect, hitMarker, animationSpeed);
     }
 
     @Override
@@ -78,6 +83,8 @@ public class Backtrack extends Module {
         queuedHits.clear();
         trailPoints.clear();
         target = null;
+        hitMarkerTime = 0L;
+        consecutiveHits = 0;
     }
 
     @Override
@@ -177,6 +184,7 @@ public class Backtrack extends Module {
             queuedHits.clear();
             trailPoints.clear();
             target = best;
+            consecutiveHits = 0;
         }
     }
 
@@ -293,6 +301,9 @@ public class Backtrack extends Module {
             queuedHits.poll();
             PacketUtils.sendPacketNoEvent(head.packet);
             nextQueuedSendMs = now + 45L;
+            // Trigger hit marker
+            hitMarkerTime = now;
+            consecutiveHits++;
             return;
         }
     }
@@ -336,6 +347,14 @@ public class Backtrack extends Module {
         final double ry = real != null ? real[1] : target.posY;
         final double rz = real != null ? real[2] : target.posZ;
 
+        // Animated time for effects
+        final long time = System.currentTimeMillis();
+        final float animPhase = (time % 4000L) / 4000f * (float) Math.PI * 2f;
+        
+        // Calculate delay intensity for effects
+        final long held = delay.isIdle() ? 0L : delay.oldestAge(time);
+        final float delayIntensity = Math.min(1f, held / 500f);
+
         if (trail.isToggled() && !trailPoints.isEmpty()) {
             TrailPoint previous = null;
             int index = 0;
@@ -343,10 +362,19 @@ public class Backtrack extends Module {
             for (TrailPoint point : trailPoints) {
                 if (previous != null) {
                     final double age = Math.max(0.0, 1.0 - (System.currentTimeMillis() - point.time) / 1400.0);
-                    final int alpha = (int) Math.max(20.0, 150.0 * age * ((index + 1.0) / count));
-                    drawLine(previous.x - vx, previous.y - vy, previous.z - vz,
+                    final float progress = (index + 1f) / count;
+                    
+                    // Animated gradient colors - shift through hue based on position and time
+                    final float hue1 = (animPhase + progress * 0.5f) % 1f;
+                    final float hue2 = (animPhase + progress * 0.5f + 0.15f) % 1f;
+                    final Color c1 = Color.getHSBColor(hue1, 0.7f, 1f);
+                    final Color c2 = Color.getHSBColor(hue2, 0.7f, 1f);
+                    
+                    final int alpha = (int) Math.max(30.0, 200.0 * age * progress);
+                    drawGradientLine(previous.x - vx, previous.y - vy, previous.z - vz,
                             point.x - vx, point.y - vy, point.z - vz,
-                            new Color(110, 255, 180, Math.min(190, alpha)));
+                            new Color(c1.getRed(), c1.getGreen(), c1.getBlue(), Math.min(220, alpha)),
+                            new Color(c2.getRed(), c2.getGreen(), c2.getBlue(), Math.min(220, alpha)));
                 }
                 previous = point;
                 index++;
@@ -354,18 +382,105 @@ public class Backtrack extends Module {
         }
 
         if (ghostBox.isToggled()) {
-            drawBoxAt(gx - vx, gy - vy, gz - vz, target.width, target.height,
-                    new Color(92, 235, 170, 195));
+            // Pulsing ghost box with animated gradient
+            final float pulse = (float) Math.sin(animPhase * 2) * 0.15f + 0.85f;
+            final Color baseColor = new Color(92, 235, 170);
+            drawCurvedBoxAt(gx - vx, gy - vy, gz - vz, target.width * pulse, target.height * pulse,
+                    baseColor, true);
+            // Soft glow effect
+            drawCurvedBoxAt(gx - vx, gy - vy, gz - vz, target.width * 1.15f, target.height * 1.15f,
+                    new Color(baseColor.getRed(), baseColor.getGreen(), baseColor.getBlue(), 40), false);
         }
         if (realPosBox.isToggled()) {
-            drawBoxAt(rx - vx, ry - vy, rz - vz, target.width, target.height,
-                    new Color(255, 140, 64, 195));
+            final Color realColor = new Color(255, 140, 64);
+            drawCurvedBoxAt(rx - vx, ry - vy, rz - vz, target.width, target.height,
+                    realColor, true);
+            // Soft glow
+            drawCurvedBoxAt(rx - vx, ry - vy, rz - vz, target.width * 1.12f, target.height * 1.12f,
+                    new Color(realColor.getRed(), realColor.getGreen(), realColor.getBlue(), 35), false);
         }
         if (connector.isToggled()) {
-            drawLine(gx - vx, gy + target.height * 0.5 - vy, gz - vz,
+            // Animated dashed connector with gradient
+            drawAnimatedConnector(gx - vx, gy + target.height * 0.5 - vy, gz - vz,
                     rx - vx, ry + target.height * 0.5 - vy, rz - vz,
-                    new Color(255, 205, 120, 170));
+                    new Color(255, 205, 120, 170), animPhase);
         }
+        if (scanEffect.isToggled()) {
+            // Rotating scan line around target
+            drawScanEffect(rx - vx, ry - vy, rz - vz, target.width, target.height, animPhase, delayIntensity);
+        }
+    }
+
+    /**
+     * Draws a rotating scan line effect around the target.
+     */
+    private static void drawScanEffect(double x, double y, double z, float width, float height, float phase, float intensity) {
+        final double hw = width / 2.0 * 1.2; // Slightly larger than box
+        
+        GlStateManager.pushMatrix();
+        GlStateManager.disableTexture2D();
+        GlStateManager.enableBlend();
+        GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE, 1, 0);
+        GlStateManager.disableDepth();
+        GlStateManager.disableLighting();
+        GL11.glEnable(GL11.GL_LINE_SMOOTH);
+        GL11.glLineWidth(2.0f);
+        
+        final Tessellator t = Tessellator.getInstance();
+        final WorldRenderer wr = t.getWorldRenderer();
+        
+        // Draw scanning arc that rotates around target
+        wr.begin(GL11.GL_LINE_STRIP, DefaultVertexFormats.POSITION_COLOR);
+        final int arcSegments = 20;
+        final float arcAngle = (float) Math.PI * 0.6f; // Partial arc
+        final float rotation = phase * 2f;
+        
+        for (int i = 0; i <= arcSegments; i++) {
+            final float progress = (float) i / arcSegments;
+            final float angle = rotation + progress * arcAngle;
+            
+            final double px = x + Math.cos(angle) * hw;
+            final double pz = z + Math.sin(angle) * hw;
+            
+            // Gradient from bottom to top
+            final float yPos = y + height * progress;
+            final float alpha = (0.3f + 0.5f * intensity) * (float) Math.sin(progress * Math.PI);
+            
+            // Cyan to purple gradient
+            final float r = 0.2f + progress * 0.3f;
+            final float g = 0.9f - progress * 0.4f;
+            final float b = 0.95f;
+            
+            wr.pos(px, yPos, pz).color(r, g, b, alpha).endVertex();
+        }
+        t.draw();
+        
+        // Second scan line (opposite direction)
+        wr.begin(GL11.GL_LINE_STRIP, DefaultVertexFormats.POSITION_COLOR);
+        for (int i = 0; i <= arcSegments; i++) {
+            final float progress = (float) i / arcSegments;
+            final float angle = rotation + (float) Math.PI + progress * arcAngle;
+            
+            final double px = x + Math.cos(angle) * hw;
+            final double pz = z + Math.sin(angle) * hw;
+            
+            final float yPos = y + height * (1f - progress);
+            final float alpha = (0.2f + 0.4f * intensity) * (float) Math.sin(progress * Math.PI);
+            
+            final float r = 0.5f + progress * 0.2f;
+            final float g = 0.6f - progress * 0.3f;
+            final float b = 0.95f;
+            
+            wr.pos(px, yPos, pz).color(r, g, b, alpha).endVertex();
+        }
+        t.draw();
+        
+        GL11.glDisable(GL11.GL_LINE_SMOOTH);
+        GL11.glLineWidth(1.0f);
+        GlStateManager.enableDepth();
+        GlStateManager.disableBlend();
+        GlStateManager.enableTexture2D();
+        GlStateManager.popMatrix();
     }
 
     @EventListener
@@ -377,27 +492,364 @@ public class Backtrack extends Module {
         final long held = delay.isIdle() ? 0L : delay.oldestAge(now);
         final int queued = queuedHits.size();
         final String label = "BACKTRACK  " + held + "ms  " + delay.size() + "pk"
-                + (queued > 0 ? "  QUEUED " + queued : "");
+                + (queued > 0 ? "  QUEUED " + queued : "")
+                + (consecutiveHits > 0 ? "  HITS " + consecutiveHits : "");
         final ScaledResolution sr = new ScaledResolution(mc);
-        final float w = (float) FontManager.productSans16.width(label) + 20f;
-        final float h = 22f;
+        final float w = (float) FontManager.productSans16.width(label) + 24f;
+        final float h = 24f;
         final float x = (sr.getScaledWidth() - w) / 2f;
         final float y = sr.getScaledHeight() * 0.78f;
 
+        // Animated delay bar
+        final float delayProgress = Math.min(1f, held / (float) maxDelay.getInput());
+        final float hue = 0.33f - delayProgress * 0.33f; // Green to red
+        final Color delayColor = Color.getHSBColor(hue, 0.7f, 1f);
+        
         Glass.card(x, y, w, h, h * 0.5f, true);
+        
+        // Gradient progress bar at bottom
+        final float barWidth = Math.max(0f, w - 16f);
+        RenderUtils.drawRect2(x + 8f, y + h - 5f, barWidth * delayProgress, 3f,
+                new Color(delayColor.getRed(), delayColor.getGreen(), delayColor.getBlue(), 220).getRGB());
+        
+        // Label text with animated color
+        final float textHue = (float) ((now % 6000L) / 6000.0);
+        final Color textColor = Color.getHSBColor(0.45f + textHue * 0.1f, 0.5f, 1f);
         FontManager.productSans16.drawCenteredString(label, x + w / 2f, y + 4f,
-                new Color(150, 248, 196, 238).getRGB());
-        if (queued > 0) {
-            final float bar = Math.min(1f, queued / (float) Math.max(1, (int) Math.round(maxQueued.getInput())));
-            RenderUtils.drawRect2(x + 8f, y + h - 4f, Math.max(0f, w - 16f) * bar, 2f,
-                    new Color(255, 180, 86, 235).getRGB());
+                textColor.getRGB());
+
+        // Hit marker effect
+        if (hitMarker.isToggled() && now - hitMarkerTime < 500L) {
+            final float markerProgress = (now - hitMarkerTime) / 500f;
+            final float markerAlpha = 1f - markerProgress;
+            final float markerSize = 12f + markerProgress * 8f;
+            final float cx = sr.getScaledWidth() / 2f;
+            final float cy = sr.getScaledHeight() / 2f;
+            
+            drawHitMarker(cx, cy, markerSize, markerAlpha);
         }
+    }
+
+    /**
+     * Draws an animated hit marker at the crosshair.
+     */
+    private void drawHitMarker(float cx, float cy, float size, float alpha) {
+        final int a = (int) (alpha * 255);
+        final Color color = new Color(255, 80, 80, a);
+        final float r = color.getRed() / 255f;
+        final float g = color.getGreen() / 255f;
+        final float b = color.getBlue() / 255f;
+        final float fa = alpha;
+        
+        GlStateManager.pushMatrix();
+        GlStateManager.disableTexture2D();
+        GlStateManager.enableBlend();
+        GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+        GL11.glEnable(GL11.GL_LINE_SMOOTH);
+        GL11.glLineWidth(2.5f);
+        
+        final Tessellator t = Tessellator.getInstance();
+        final WorldRenderer wr = t.getWorldRenderer();
+        wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+        
+        // Draw X marker with animation
+        final float offset = size * 0.3f;
+        // Top-left to bottom-right
+        wr.pos(cx - size, cy - size, 0).color(r, g, b, fa).endVertex();
+        wr.pos(cx - offset, cy - offset, 0).color(r, g, b, fa * 0.5f).endVertex();
+        // Top-right to bottom-left
+        wr.pos(cx + size, cy - size, 0).color(r, g, b, fa).endVertex();
+        wr.pos(cx + offset, cy - offset, 0).color(r, g, b, fa * 0.5f).endVertex();
+        // Bottom-left to top-right
+        wr.pos(cx - size, cy + size, 0).color(r, g, b, fa).endVertex();
+        wr.pos(cx - offset, cy + offset, 0).color(r, g, b, fa * 0.5f).endVertex();
+        // Bottom-right to top-left
+        wr.pos(cx + size, cy + size, 0).color(r, g, b, fa).endVertex();
+        wr.pos(cx + offset, cy + offset, 0).color(r, g, b, fa * 0.5f).endVertex();
+        
+        t.draw();
+        
+        GL11.glDisable(GL11.GL_LINE_SMOOTH);
+        GL11.glLineWidth(1.0f);
+        GlStateManager.disableBlend();
+        GlStateManager.enableTexture2D();
+        GlStateManager.popMatrix();
     }
 
     private static void drawBoxAt(double x, double y, double z, float width, float height, Color color) {
         final double hw = width / 2.0;
         final AxisAlignedBB bb = new AxisAlignedBB(x - hw, y, z - hw, x + hw, y + height, z + hw);
         drawBox(bb, color);
+    }
+
+    private static void drawCurvedBoxAt(double x, double y, double z, float width, float height, Color color, boolean solid) {
+        final double hw = width / 2.0;
+        final AxisAlignedBB bb = new AxisAlignedBB(x - hw, y, z - hw, x + hw, y + height, z + hw);
+        if (solid) {
+            drawCurvedBox(bb, color);
+        } else {
+            drawCurvedOutline(bb, color);
+        }
+    }
+
+    /**
+     * Draws a curved/rounded box with smooth edges using GL11 line loop with bezier curves.
+     */
+    private static void drawCurvedBox(AxisAlignedBB bb, Color color) {
+        final float r = color.getRed() / 255f;
+        final float g = color.getGreen() / 255f;
+        final float b = color.getBlue() / 255f;
+        final float a = color.getAlpha() / 255f;
+
+        GlStateManager.pushMatrix();
+        GlStateManager.disableTexture2D();
+        GlStateManager.enableBlend();
+        GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+        GlStateManager.disableDepth();
+        GlStateManager.disableLighting();
+        GL11.glEnable(GL11.GL_LINE_SMOOTH);
+        GL11.glLineWidth(2.5f);
+
+        final Tessellator t = Tessellator.getInstance();
+        final WorldRenderer wr = t.getWorldRenderer();
+        
+        // Draw smooth edges with bezier-like interpolation
+        wr.begin(GL11.GL_LINE_LOOP, DefaultVertexFormats.POSITION_COLOR);
+        
+        // Bottom face - curved corners
+        final float curve = 0.08f; // Curve factor for corners
+        final double cx = (bb.minX + bb.maxX) / 2;
+        final double cz = (bb.minZ + bb.maxZ) / 2;
+        
+        // Generate smooth curve points for each edge
+        final int segments = 8;
+        for (int i = 0; i < 4; i++) {
+            final double startX, startZ, endX, endZ;
+            switch (i) {
+                case 0: startX = bb.minX; startZ = bb.minZ; endX = bb.maxX; endZ = bb.minZ; break;
+                case 1: startX = bb.maxX; startZ = bb.minZ; endX = bb.maxX; endZ = bb.maxZ; break;
+                case 2: startX = bb.maxX; startZ = bb.maxZ; endX = bb.minX; endZ = bb.maxZ; break;
+                default: startX = bb.minX; startZ = bb.maxZ; endX = bb.minX; endZ = bb.minZ; break;
+            }
+            
+            for (int s = 0; s <= segments; s++) {
+                final float progress = (float) s / segments;
+                final double px = startX + (endX - startX) * progress;
+                final double pz = startZ + (endZ - startZ) * progress;
+                wr.pos(px, bb.minY, pz).color(r, g, b, a).endVertex();
+            }
+        }
+        t.draw();
+        
+        // Top face
+        wr.begin(GL11.GL_LINE_LOOP, DefaultVertexFormats.POSITION_COLOR);
+        for (int i = 0; i < 4; i++) {
+            final double startX, startZ, endX, endZ;
+            switch (i) {
+                case 0: startX = bb.minX; startZ = bb.minZ; endX = bb.maxX; endZ = bb.minZ; break;
+                case 1: startX = bb.maxX; startZ = bb.minZ; endX = bb.maxX; endZ = bb.maxZ; break;
+                case 2: startX = bb.maxX; startZ = bb.maxZ; endX = bb.minX; endZ = bb.maxZ; break;
+                default: startX = bb.minX; startZ = bb.maxZ; endX = bb.minX; endZ = bb.minZ; break;
+            }
+            
+            for (int s = 0; s <= segments; s++) {
+                final float progress = (float) s / segments;
+                final double px = startX + (endX - startX) * progress;
+                final double pz = startZ + (endZ - startZ) * progress;
+                wr.pos(px, bb.maxY, pz).color(r, g, b, a).endVertex();
+            }
+        }
+        t.draw();
+        
+        // Vertical edges
+        wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+        line(wr, bb.minX, bb.minY, bb.minZ, bb.minX, bb.maxY, bb.minZ, r, g, b, a);
+        line(wr, bb.maxX, bb.minY, bb.minZ, bb.maxX, bb.maxY, bb.minZ, r, g, b, a);
+        line(wr, bb.maxX, bb.minY, bb.maxZ, bb.maxX, bb.maxY, bb.maxZ, r, g, b, a);
+        line(wr, bb.minX, bb.minY, bb.maxZ, bb.minX, bb.maxY, bb.maxZ, r, g, b, a);
+        t.draw();
+
+        GL11.glDisable(GL11.GL_LINE_SMOOTH);
+        GL11.glLineWidth(1.0f);
+        GlStateManager.enableDepth();
+        GlStateManager.disableBlend();
+        GlStateManager.enableTexture2D();
+        GlStateManager.popMatrix();
+    }
+
+    /**
+     * Draws a soft curved outline for glow effects.
+     */
+    private static void drawCurvedOutline(AxisAlignedBB bb, Color color) {
+        final float r = color.getRed() / 255f;
+        final float g = color.getGreen() / 255f;
+        final float b = color.getBlue() / 255f;
+        final float a = color.getAlpha() / 255f;
+
+        GlStateManager.pushMatrix();
+        GlStateManager.disableTexture2D();
+        GlStateManager.enableBlend();
+        GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE, 1, 0);
+        GlStateManager.disableDepth();
+        GlStateManager.disableLighting();
+        GL11.glEnable(GL11.GL_LINE_SMOOTH);
+        GL11.glLineWidth(4.0f);
+
+        final Tessellator t = Tessellator.getInstance();
+        final WorldRenderer wr = t.getWorldRenderer();
+        
+        // Draw soft glowing edges
+        wr.begin(GL11.GL_LINE_LOOP, DefaultVertexFormats.POSITION_COLOR);
+        final int segments = 12;
+        for (int i = 0; i < 4; i++) {
+            final double startX, startZ, endX, endZ;
+            switch (i) {
+                case 0: startX = bb.minX; startZ = bb.minZ; endX = bb.maxX; endZ = bb.minZ; break;
+                case 1: startX = bb.maxX; startZ = bb.minZ; endX = bb.maxX; endZ = bb.maxZ; break;
+                case 2: startX = bb.maxX; startZ = bb.maxZ; endX = bb.minX; endZ = bb.maxZ; break;
+                default: startX = bb.minX; startZ = bb.maxZ; endX = bb.minX; endZ = bb.minZ; break;
+            }
+            
+            for (int s = 0; s <= segments; s++) {
+                final float progress = (float) s / segments;
+                final double px = startX + (endX - startX) * progress;
+                final double pz = startZ + (endZ - startZ) * progress;
+                wr.pos(px, bb.minY, pz).color(r, g, b, a * 0.5f).endVertex();
+            }
+        }
+        t.draw();
+        
+        wr.begin(GL11.GL_LINE_LOOP, DefaultVertexFormats.POSITION_COLOR);
+        for (int i = 0; i < 4; i++) {
+            final double startX, startZ, endX, endZ;
+            switch (i) {
+                case 0: startX = bb.minX; startZ = bb.minZ; endX = bb.maxX; endZ = bb.minZ; break;
+                case 1: startX = bb.maxX; startZ = bb.minZ; endX = bb.maxX; endZ = bb.maxZ; break;
+                case 2: startX = bb.maxX; startZ = bb.maxZ; endX = bb.minX; endZ = bb.maxZ; break;
+                default: startX = bb.minX; startZ = bb.maxZ; endX = bb.minX; endZ = bb.minZ; break;
+            }
+            
+            for (int s = 0; s <= segments; s++) {
+                final float progress = (float) s / segments;
+                final double px = startX + (endX - startX) * progress;
+                final double pz = startZ + (endZ - startZ) * progress;
+                wr.pos(px, bb.maxY, pz).color(r, g, b, a * 0.5f).endVertex();
+            }
+        }
+        t.draw();
+
+        GL11.glDisable(GL11.GL_LINE_SMOOTH);
+        GL11.glLineWidth(1.0f);
+        GlStateManager.enableDepth();
+        GlStateManager.disableBlend();
+        GlStateManager.enableTexture2D();
+        GlStateManager.popMatrix();
+    }
+
+    /**
+     * Draws a line with gradient from color1 to color2.
+     */
+    private static void drawGradientLine(double x1, double y1, double z1, double x2, double y2, double z2, Color c1, Color c2) {
+        final float r1 = c1.getRed() / 255f;
+        final float g1 = c1.getGreen() / 255f;
+        final float b1 = c1.getBlue() / 255f;
+        final float a1 = c1.getAlpha() / 255f;
+        
+        final float r2 = c2.getRed() / 255f;
+        final float g2 = c2.getGreen() / 255f;
+        final float b2 = c2.getBlue() / 255f;
+        final float a2 = c2.getAlpha() / 255f;
+
+        GlStateManager.pushMatrix();
+        GlStateManager.disableTexture2D();
+        GlStateManager.enableBlend();
+        GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+        GlStateManager.disableDepth();
+        GlStateManager.disableLighting();
+        GL11.glEnable(GL11.GL_LINE_SMOOTH);
+        GL11.glLineWidth(2.5f);
+
+        final Tessellator t = Tessellator.getInstance();
+        final WorldRenderer wr = t.getWorldRenderer();
+        wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+        wr.pos(x1, y1, z1).color(r1, g1, b1, a1).endVertex();
+        wr.pos(x2, y2, z2).color(r2, g2, b2, a2).endVertex();
+        t.draw();
+
+        GL11.glDisable(GL11.GL_LINE_SMOOTH);
+        GL11.glLineWidth(1.0f);
+        GlStateManager.enableDepth();
+        GlStateManager.disableBlend();
+        GlStateManager.enableTexture2D();
+        GlStateManager.popMatrix();
+    }
+
+    /**
+     * Draws an animated dashed connector line with gradient.
+     */
+    private static void drawAnimatedConnector(double x1, double y1, double z1, double x2, double y2, double z2, Color color, float phase) {
+        final float r = color.getRed() / 255f;
+        final float g = color.getGreen() / 255f;
+        final float b = color.getBlue() / 255f;
+        final float a = color.getAlpha() / 255f;
+
+        GlStateManager.pushMatrix();
+        GlStateManager.disableTexture2D();
+        GlStateManager.enableBlend();
+        GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+        GlStateManager.disableDepth();
+        GlStateManager.disableLighting();
+        GL11.glEnable(GL11.GL_LINE_SMOOTH);
+        GL11.glLineWidth(2.0f);
+
+        final Tessellator t = Tessellator.getInstance();
+        final WorldRenderer wr = t.getWorldRenderer();
+        wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+        
+        // Calculate distance and segments
+        final double dx = x2 - x1;
+        final double dy = y2 - y1;
+        final double dz = z2 - z1;
+        final double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        final int segments = Math.max(4, (int) (distance / 0.3));
+        
+        // Animated dash pattern
+        final float dashLength = 0.4f;
+        final float gapLength = 0.2f;
+        final float patternLength = dashLength + gapLength;
+        final float offset = (phase / (float) (Math.PI * 2)) * patternLength;
+        
+        for (int i = 0; i < segments; i++) {
+            final float progress = (float) i / segments;
+            final float nextProgress = (float) (i + 1) / segments;
+            
+            // Check if this segment is in a dash
+            final float posInPattern = ((progress * (float) distance) + offset) % patternLength;
+            final float nextPosInPattern = ((nextProgress * (float) distance) + offset) % patternLength;
+            
+            if (posInPattern < dashLength && nextPosInPattern < dashLength) {
+                // Both points in dash
+                final double px1 = x1 + dx * progress;
+                final double py1 = y1 + dy * progress;
+                final double pz1 = z1 + dz * progress;
+                final double px2 = x1 + dx * nextProgress;
+                final double py2 = y1 + dy * nextProgress;
+                final double pz2 = z1 + dz * nextProgress;
+                
+                // Gradient alpha based on position
+                final float segAlpha = a * (0.4f + 0.6f * (float) Math.sin(progress * Math.PI));
+                wr.pos(px1, py1, pz1).color(r, g, b, segAlpha).endVertex();
+                wr.pos(px2, py2, pz2).color(r, g, b, segAlpha).endVertex();
+            }
+        }
+        t.draw();
+
+        GL11.glDisable(GL11.GL_LINE_SMOOTH);
+        GL11.glLineWidth(1.0f);
+        GlStateManager.enableDepth();
+        GlStateManager.disableBlend();
+        GlStateManager.enableTexture2D();
+        GlStateManager.popMatrix();
     }
 
     private static void drawBox(AxisAlignedBB bb, Color color) {

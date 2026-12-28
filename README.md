@@ -7,7 +7,8 @@ client attaches through Forge's mixin system — no launcher patching, no separa
 
 - **Target**: Minecraft 1.8.9 / Forge `11.15.1.2318-1.8.9`
 - **Language**: Java 8 (see [JDK 8 is mandatory](#jdk-8-is-mandatory))
-- **Modules**: 94 registered across 8 categories (combat, render, movement, player, world, minigames, legit, trash)
+- **Modules**: 119 registered across 9 populated categories (combat, render, movement, player, world, minigames, legit, other, trash) — see [Module list](#module-list)
+- **UI**: iOS-inspired **Liquid Glass** design system (see [Liquid Glass](#liquid-glass-design-system))
 - **Arch**: mixin-injected event bus + reflective utility layer + runtime script engine
 
 ---
@@ -33,6 +34,7 @@ client attaches through Forge's mixin system — no launcher patching, no separa
 - [Utility API](#utility-api)
 - [Adding a mixin](#adding-a-mixin)
 - [Click GUI internals](#click-gui-internals)
+- [Liquid Glass design system](#liquid-glass-design-system)
 - [Scripting](#scripting)
 
 **Reference**
@@ -41,6 +43,7 @@ client attaches through Forge's mixin system — no launcher patching, no separa
 - [Files it writes](#files-it-writes)
 - [Module list](#module-list)
 - [Notable modules](#notable-modules)
+- [CI & automation](#ci--automation)
 - [Dependencies](#dependencies)
 - [Known gotchas](#known-gotchas)
 - [Credits and licence](#credits-and-licence)
@@ -62,7 +65,7 @@ java -version          # must print 1.8
 Copy-Item build\libs\cypher-v2.jar "$env:APPDATA\.minecraft\mods\"
 ```
 
-Then launch Minecraft with Forge `1.8.9-11.15.1.2318`, and press **`6`** for the click GUI.
+Then launch Minecraft with Forge `1.8.9-11.15.1.2318`, and press **Right Shift** (keycode `54`, the `Gui` module's default bind) for the click GUI. Rebind it from the GUI's bind row or with `.bind Gui <key>`.
 
 For a dev loop, `.\gradlew.bat runClient` launches a dev instance with the client already loaded —
 much faster than rebuilding and copying the jar each time.
@@ -95,48 +98,52 @@ At runtime you also need a **JDK, not a JRE**, if you use the script engine: it 
 
 ```
 .
-├── build.gradle                    ForgeGradle 2.1, MixinGradle 0.6, Lombok 1.18.22
+├── build.gradle                    ForgeGradle 2.1, MixinGradle 0.6, Lombok 1.18.22 (buildscript) / 1.18.34 (compile)
 ├── gradle/wrapper/                 Gradle 4.7 wrapper (jar is committed — the build needs it)
 ├── libraries/                      3 jars embedded into the output (also committed)
-├── .github/workflows/gradle.yml    CI: JDK 8, ./gradlew build, artifact upload
+├── .github/workflows/              CI: gradle.yml (build + Discord webhook + artifact) and stale.yml (stale-issue closer)
+├── .coderabbit.yaml                CodeRabbit review config (assertive profile, auto-review)
+├── scripts/                        annotate-build-errors.sh — replays javac errors as GitHub annotations
+├── .run/                           IntelliJ Gradle run config ("Cypher [build]")
+├── logo/                           logo.png / logo_small.png / logo.psd
 ├── dependencies.txt                generated dependency dump
 ├── src/main/java/keystrokesmod/
 │   ├── Client.java                 @Mod entry point. Owns the event bus, dispatch, managers
 │   ├── Const.java                  NAME / VERSION / VERSION_URL / CHANGELOG
-│   ├── anticrack/                  anti-crack stub
+│   ├── anticrack/                  anti-crack stub (empty — see gotchas)
 │   ├── clickgui/                   GuiScreen + component tree (13 files)
 │   ├── dynamic/                    Dynamic interface (init/exit lifecycle)
-│   ├── event/                      46 event classes in 5 groups
+│   ├── event/                      46 event classes in 5 groups (client/player/network/render/world)
 │   ├── eventbus/                   EventBus, EventDispatcher, CancellableEvent, @EventListener
 │   ├── keystroke/                  WASD + mouse overlay, its config screen, /keystrokesmod
 │   ├── mixins/
 │   │   ├── MixinLoader.java        IFMLLoadingPlugin — mixin bootstrap
-│   │   └── impl/                   57 mixin classes (client/entity/gui/network/render/world/event)
+│   │   └── impl/                   62 mixin classes on disk, 54 listed in the manifest (client/entity/gui/network/render/world)
 │   ├── module/
-│   │   ├── Module.java             base class: state, bind, settings, lifecycle
-│   │   ├── ModuleManager.java      registration list — the source of truth for what ships
-│   │   ├── setting/                Setting base + 8 implementations + ModeOnly helper
-│   │   └── impl/                   11 category packages
+│   │   ├── Module.java             base class: state, bind, settings, lifecycle (15-value category enum)
+│   │   ├── ModuleManager.java      registration list — the source of truth for what ships (119 modules)
+│   │   ├── setting/                Setting base + 8 impls (Button/Color/Description/Mode/Slider/SubMode/ModeValue/LiteralSubMode) + ModeOnly + InputSetting
+│   │   └── impl/                   11 category packages, 266 files (115 registered + sub-modes/helpers)
 │   ├── performance/                FastLightUpdater (block light updates off the main thread)
-│   ├── script/                     runtime Java script engine (compile, load, invoke)
-│   └── utility/                    Utils, RotationUtils, MoveUtil, Reflection, render, fonts,
-│                                   profiles, i18n, clicks, aim, packet, socks (23 files)
+│   ├── script/                     runtime Java script engine, 36 files (compile, load, invoke)
+│   └── utility/                    Utils, RotationUtils, MoveUtil, Reflection, render (Glass/RRectUtils), fonts,
+│                                   profiles, i18n, clicks, aim, packet, socks (88 files)
 └── src/main/resources/
     ├── mcmod.info                  Forge mod metadata (stale — see gotchas)
-    ├── mixins.cypher.json          mixin manifest, 50 client mixins + refmap name
-    └── assets/keystrokesmod/       fonts, i18n, images, shaders, sounds, stafflists, textures
+    ├── mixins.cypher.json          mixin manifest, 54 client mixins + refmap name
+    └── assets/keystrokesmod/       fonts (10), i18n (5), images, shaders (7 + vertex), sounds, stafflists (16), textures
 ```
 
 ### Why some jars are committed
 
-`.gitignore` ignores `*.jar` so build output never lands in history. Two paths are whitelisted
-because the build genuinely cannot run without them:
+`.gitignore` ignores build output (`/build/`, `/.gradle/`, `/run/`, `/out/`, `*.iml`, `.idea/`,
+`.DS_Store`) but does **not** ignore `*.jar`, so the jars the build needs are simply committed:
 
 - `gradle/wrapper/gradle-wrapper.jar` — without it `./gradlew` cannot bootstrap itself
 - `libraries/*.jar` — `build.gradle` references these by relative path via `implementation files(...)`
 
-`build/` and `mods/` stay ignored. If you ever swap those libraries for a download task, remove
-the whitelist lines rather than leaving them behind as dead config.
+`build/` and `run/` stay ignored, so build output never lands in history. If you ever swap those
+libraries for a download task, delete the files and their `build.gradle` references together.
 
 ---
 
@@ -693,10 +700,10 @@ whether `Client.init()` runs before your module is constructed — it does not.
 
 ## Adding a mixin
 
-57 mixin classes live under `mixins/impl/`, grouped as: `client` 10, `network` 13, `gui` 10,
-`entity` 8, `render` 9, `world` 6, `event` 1.
+61 mixin classes live under `mixins/impl/`, grouped as: `gui` 13, `network` 13, `client` 10,
+`render` 10, `entity` 8, `world` 6, `event` 1.
 
-The manifest (`src/main/resources/mixins.cypher.json`) currently lists **50 client mixins** and
+The manifest (`src/main/resources/mixins.cypher.json`) currently lists **54 client mixins** and
 declares:
 
 ```json
@@ -755,8 +762,11 @@ decided, and the reason the UI reads as one client rather than several stitched 
 - **Radii scale with the GUI scale factor** (`Glass.radius`), because a 10px radius at scale 2 is a
   5px radius to the eye and reads as nearly square.
 
-Four settings on the `Gui` module tune it rather than hardcoding the look: `Glass`, `Shadows`,
-`Animations` and `Corner radius`.
+The `Gui` module tunes the look rather than hardcoding it: `Glass`, `Glass intensity`,
+`Blur intensity`, `Shadows`, `Shadow intensity`, `Animations`, `Animation speed`,
+`Corner radius`, `Background opacity`, `UI scale`, `Render quality`, `Font` and `Theme`
+(`Liquid_glass` is the default). See [Liquid Glass](#liquid-glass-design-system) for the full
+design system.
 
 The old per-component constants (`translucentBackground`, `regularOutline`, `NEW_TOGGLE_HOVER_COLOR`
 and friends) and the `clientTheme` if/else branches that consumed them are gone from the drawing
@@ -815,6 +825,29 @@ Gui setting is enabled.
 
 > `ClickGui.onGuiClosed()` is declared but never invoked. Do not rely on it as a lifecycle hook;
 > `ModuleComponent.onGuiClosed()` is the one that actually fires.
+
+---
+
+## Liquid Glass design system
+
+The client's visual identity is a single iOS-inspired **Liquid Glass** system, shared by the
+ClickGUI, the HUD editor, `KeystrokesHUD`, `CPSDisplay`, `MouseDisplay`, `ScaffoldPro`'s HUD,
+`NametagsLB`, notifications and `TargetHUD` — so every surface reads as one client.
+
+| Piece | File | Role |
+|---|---|---|
+| Tokens + primitives | `utility/render/Glass.java` | Panel/inset/hover/line/shadow/text colours, `RADIUS_PANEL/ROW/PILL`, blur + shadow constants, `card/card3D/surface/pill/progress/line/shadow/glow` |
+| Rounded-rect + glass drawing | `utility/render/RRectUtils.java` | `drawGlassPanel`, `drawBlurredPanel`, `drawFluidSurface`, `draw3DPanel`, `drawRound`, `drawGlow`, `drawSmoothShadow`, circles/arcs |
+| Glass shader | `assets/keystrokesmod/shaders/liquidGlass.frag` (GLSL 1.20) | SDF rounded-rect mask, frosted top-lip gradient, inner specular rim, moving diagonal sheen |
+| Themes | `utility/Theme.java` | 15 themes; `Liquid_glass` (pale blue `170,208,255 → 120,168,232`) is index 0 / default. Rainbow was removed deliberately — glass takes its colour from what's behind it, so the accent is one calm tint that drifts between the theme's own two colours |
+| Controls | `Gui` module | `Glass`, `Glass intensity` (%), `Blur intensity` (px), `Shadows`, `Shadow intensity`, `Animations`, `Animation speed`, `Corner radius`, `Background opacity`, `UI scale`, `Render quality`, `Font`, `Theme` |
+
+`Glass` reads those `Gui` settings at draw time (with null-safe defaults, so it works before the
+module is constructed) and scales radii by the GUI scale factor. `RRectUtils` loads the shader
+via `loadShaderSafe` and falls back to a plain rounded rect when the shader is unavailable, so a
+GPU that cannot compile GLSL still gets a usable panel. Other shaders in the same folder:
+`rrect`, `rrectOutline`, `rrectGradient`, `gaussian` (blur), `circle`, `softShadow`, plus
+`vertex.vsh`.
 
 ---
 
@@ -931,37 +964,41 @@ setting, bind and profile. Safe to delete while the game is closed.
 
 ## Module list
 
-**94 modules across 8 categories.** The old `legit` bucket (27 modules) was sorted into the real
-categories below; every other pre-existing module now sits in `trash`. Nothing was deleted — the
-search box in the click GUI still finds everything. Four modules are enabled on startup:
-`AntiBot`, `Command chat`, `ClientTheme`, `Optimize` (all in `trash`).
+**119 modules across 9 populated categories.** The `Module.category` enum has 15 values
+(`combat, render, movement, player, world, minigames, fun, other, client, exploit, trash, profiles, scripts, legit, experimental`) but only 9 are in use. Nothing was deleted — the search box in
+the click GUI still finds everything. **Five** modules are enabled on startup: `HudChat`, `AntiBot`,
+`Command chat`, `ClientTheme`, `Optimize`.
 
-**combat (13)** — BackTrack, BlockPvP, BowAim, DelayKB, Freeze, KnockbackDelay, LegitAura,
-MurderMysteryV2, RightSpamLB, TriggerBot, VelocityLB, VelocityNew, WTap
+**combat (18)** — Backtrack, BlockHit, BowAim, FakeLag, Freeze, FreezeEnhanced, HeadRot, HitFlick, HitSelect, JumpReset,
+LegitAura, MurderMysteryV2, PingSpoof, Reach, RightSpamLB, TriggerBot, VelocityLB, VelocityNew,
+WTap
 
-**render (19)** — Animator, ArmorStandChams, Derp, EntityESP, EspCorners, FreecamLB, Freelook,
-GeneratorESP, HudChat, HudLB, Info, ItemESP, ItemPhysics, ModuleNotification, NametagsLB, SlowSwing,
-SwingModel, TracersLB, Trajectories
+**render (22)** — ArmorStandChams, CPSDisplay, CustomCape, Derp, EntityESP, EspCorners,
+FreecamLB, Freelook, HitDelayFix, HudChat, Info, ItemESP, ItemPhysics, KeystrokesHUD,
+ModuleNotification, MouseDisplay, NametagsLB, NoHurtCam, SlowSwing, SwingModel, TracersLB,
+Trajectories
 
-**movement (6)** — BHop, Phase, RepeatLB, SafewalkLB, SprintLB, ToggleSprint
+**movement (5)** — BHop, Phase, SafewalkLB, SprintLB, ToggleSprint
 
-**player (2)** — AutoMine, FakeLag
+**player (2)** — AutoContainer, AutoMine
 
-**world (6)** — AutoParkour, AutoTower, BedBreakerLB, BedDefenderLB, CoverWall, GigaLB
+**world (8)** — AutoParkour, AutoTower, BedBreakerLB, BedDefenderLB, Bridging, CoverWall,
+GigaLB, ScaffoldPro
 
-**minigames (1)** — Murder Mystery
+**minigames (4)** — AutoBedwars, AutoBedwarsBOT, AutoGG, Murder Mystery
 
-Note that `AuraLB` sits in its own `legit` category, which is not one of the panels listed above; it
-is reachable through the GUI search box like everything else.
+**other (2)** — AltChanger, FakePlayer
 
-**trash (59)** — every module that was not part of the curated `legit` set, kept as-is:
-AutoClicker, KillAura, LBAura, RageBot, Reach, HitBox, HitSelect, Fly, Speed, Sprint, InvMove,
-KeepSprint, LongJump, NoSlow, TargetStrafe, Scaffold, Tower, SafeWalk, BedAura, AntiBot, ESP,
-Freecam, FreeLook, HUD, BedESP, ClientTheme, CustomCape, CustomFOV, CustomName, NoBackground,
-NoCameraClip, NoHurtCam, Particles, PlayerESP, Potions, TargetHUD, Watermark, Gui, Settings,
-Language, Notifications, Command chat, Command line, Optimize, Disabler, ClientSpoofer, ModSpoofer,
-ExploitFixer, ViaVersionFix, ChatAI, KillMessage, RecordClick, RotationHandler, SlotHandler, Blink,
-ChestStealer, Bed Wars, Duels Stats, HitLog.
+**legit (2)** — AuraLB, LegitScaffold
+
+**trash (56)** — every module that is not part of the curated set above:
+AntiBot, AutoClicker, BedAura, BedESP, Bed Wars, Blink, ChatAI, ChestStealer, ClientSpoofer,
+ClientTheme, Command chat, Command line, CustomFOV, CustomName, Disabler, Duels Stats, ESP,
+ExploitFixer, Fly, FreeLook, Freecam, Gui, HUD, HitBox, HitLog, HitSelect, InvMove, KeepSprint,
+KillAura, KillMessage, Language, LBAura, LongJump, ModSpoofer, NoBackground, NoCameraClip,
+NoSlow, Notifications, Optimize, Particles, PlayerESP, Potions, RageBot, RecordClick,
+RotationHandler, SafeWalk, Scaffold, Settings, SlotHandler, Speed, Sprint, TargetHUD,
+TargetStrafe, Tower, ViaVersionFix, Watermark.
 
 > Category placement comes from each module's own `super(...)` call, not from the `//` comment
 > above it in `ModuleManager.register()` — several comments are misleading. The `trash` panel is
@@ -969,10 +1006,11 @@ ChestStealer, Bed Wars, Duels Stats, HitLog.
 
 ### Written but not registered
 
-These exist in source but have no `addModule(...)` line, so they never load: `AirStuck`,
-`AntiVoid`, `AntiShuffle`, `Animations`, `FakeChat`. Add one line to `ModuleManager.register()` and
-the GUI, binds and persistence pick it up with no other changes — but expect compile errors, since
-they have not been maintained against the current API.
+These `extends Module` files exist in source but have no `addModule(...)` line, so they never
+load: `AirStuck` (movement), `AntiVoid` (player), `AntiShuffle` (render), `Animations` (render),
+`FakeChat` (other). Add one line to `ModuleManager.register()` and the GUI, binds and persistence
+pick it up with no other changes — but expect compile errors, since they have not been maintained
+against the current API.
 
 ---
 
@@ -980,18 +1018,12 @@ they have not been maintained against the current API.
 
 ### Packet-hold modules
 
-`DelayKB`, `BackTrack`, `Freeze` and the existing `Blink` fake-lag mode all sit on one idea: buffer
-packets, replay them in order, never drop or rewrite one. `DelayKB` delays the player's own
-`C03PacketPlayer` stream, `BackTrack` and `Freeze` hold an opponent's inbound position packets. All
-three keep-alive and transaction packets are exempt, because the server disconnects on a late keep
-alive and a transaction that misses its window breaks containers. The buffer refuses rather than
-drops once it is full, so a full queue degrades to "not lagging" instead of a permanent desync.
-
-`EntityPacketDelay` is shared by `BackTrack` and `Freeze`, and its position estimate is rebuilt from
-the queue rather than kept as a running sum. A rolling release hands back only the packets whose
-deadline passed, so a sum that is zeroed on "anything was released" loses the deltas of every packet
-still held; recomputing walks the held packets in arrival order, which also means a teleport in the
-middle re-bases what follows it instead of being averaged with the deltas before it.
+`Backtrack`, `Freeze` and the existing `Blink` fake-lag mode all sit on one idea: buffer packets,
+replay them in order, never drop or rewrite one. `Backtrack` and `Freeze` hold an opponent's inbound
+position packets; `PingSpoof` adds latency to the local player's own outgoing packets. Keep-alive
+and transaction packets are exempt, because the server disconnects on a late keep alive and a
+transaction that misses its window breaks containers. The buffer refuses rather than drops once it
+is full, so a full queue degrades to "not lagging" instead of a permanent desync.
 
 ### LegitAura
 
@@ -1011,7 +1043,7 @@ are skipped while the target's 1.8 hurt-immunity window is open, since the serve
 hits anyway. W-tap, sprint reset and jump reset are key states and flags — no packets are
 cancelled or fabricated.
 
-### Nametags
+### `NametagsLB`
 
 `NametagsLB` keeps players on vanilla's `RenderLivingEvent.Specials.Pre` hook, which is the only
 place a player's tag can be replaced in place. Mobs cannot use it: vanilla only asks for a nametag
@@ -1057,15 +1089,6 @@ vanilla handles the held-slot change and its packet. It deliberately does **not*
 `mc.thePlayer.inventory.currentItem`, which would move the slot without ever being a key press.
 
 You are left on slot 9 after the sequence, which is what `Require empty hand` checks before firing.
-
-### `BlockPvP`
-
-On an uncancelled attack against a nearby opponent, `BlockPvP` makes a chance roll (20% by default;
-wall checking is enabled by default). If selected, it uses a normal hotbar key press to switch from
-sword slot 1 to a placeable block in slot 3, attempts exactly one supported block in the adjacent cell
-toward that opponent, and returns to slot 1. It avoids interfering with Scaffold or SlotHandler and
-skips blocked placements, missing items, friends, teammates, and anti-bot targets. Chance, cooldown,
-target range, placement range, and both slot numbers are configurable.
 
 ### `BowAim`
 
@@ -1116,7 +1139,8 @@ compliance with any server's rules.
 void, after a configurable fall distance, or predict an unsupported floor cell ahead and attempt a
 clutch before you step off an edge. The pre-fall check has an adjustable lookahead. Placement range is
 capped at the normal 4.5-block block-interaction range; search radius, rotation style/speed, delay,
-automatic switching to placeable blocks, and swing visibility are configurable.
+automatic switching to placeable blocks, and swing visibility are configurable. After a clutch is
+completed, it automatically restores the original hotbar slot.
 
 ### `LBAura`
 
@@ -1233,12 +1257,11 @@ invisible stands, which are still real entities. `Only behind walls` filters out
 already visible if you want the silhouette purely as a wall-piercing cue. This is a render module: it
 draws, it does not touch the entity, its hitbox, or anything sent to the server.
 
-### `EspCorners` and `GeneratorESP`
+### `EspCorners`
 
-Both draw in **world space** during `Render3DEvent` with the depth test off — the same approach
-`MurderMystery` and `BedESP` use — so no matrix projection is involved. `EspCorners` strokes only
-the four box corners. `GeneratorESP` walks a cylinder around you on a `Rate` timer and caches the
-hits.
+Draws in **world space** during `Render3DEvent` with the depth test off — the same approach
+`MurderMystery` and `BedESP` use — so no matrix projection is involved. Strokes only the four box
+corners.
 
 ### `Freelook` vs `FreeLook`
 
@@ -1248,6 +1271,27 @@ case-insensitive, so `FreeLook.java` and `Freelook.java` could not coexist in on
 than adding a second hook, so only one drives the camera at a time. `Snaplook` is the part that
 matters on strict servers — it pushes the camera angles onto the body so the server-tracked head
 matches what is rendered.
+
+---
+
+## CI & automation
+
+Two GitHub Actions workflows run against `main` and PRs:
+
+- **`gradle.yml`** — "Java CI with Gradle": triggers on push/PR when `**.java`, `**.json`,
+  `gradle**`, `build.gradle`, workflow files, or `scripts/**` change (plus manual dispatch). Checks
+  out the repo, validates the Gradle wrapper, sets up Temurin JDK 8 with Gradle cache, runs
+  `./gradlew build` with `PIPESTATUS` for exit-code fidelity, runs
+  `scripts/annotate-build-errors.sh` to surface javac errors as GitHub annotations, conditionally
+  posts a Discord webhook on push (gated on `secrets.DISCORD_WEBHOOK`, `continue-on-error`), and
+  uploads the output jar as a workflow artifact.
+- **`stale.yml`** — "Close stale issues and pull requests": runs `actions/stale@v9` on a cron
+  (Mon–Fri 01:30 UTC), marks issues/PRs stale after 60 days of inactivity, closes them 7 days
+  later, and exempts anything labelled `status:never-stale`.
+
+[CodeRabbit](.coderabbit.yaml) is enabled on the repo with an assertive profile, configured to
+auto-review on `master` and `dev` (the default branch is `main`). The build typically completes
+in about a minute; recent runs on `main` are all green.
 
 ---
 
@@ -1261,7 +1305,8 @@ Three jars live in `libraries/` and are exploded into the output by the `embed` 
 | `json-20220924.jar` | config, profile and i18n serialisation |
 | `discord-rpc.jar` | bundled, currently unreferenced by any source file |
 
-Plus `commons-io`, Lombok `1.18.22`, `org.jetbrains:annotations`, and Forge/LWJGL on the Forge side.
+Plus `commons-io`, Lombok `1.18.34` (buildscript `1.18.22`), `org.jetbrains:annotations`, and
+Forge/LWJGL on the Forge side.
 
 **Lombok is compile-time only** — it is on the `compile` classpath via the buildscript, not the
 runtime classpath. `@Getter`/`@Setter`/`@Data` annotations are not needed at runtime. But this
@@ -1307,8 +1352,10 @@ several modules registered without a static field.
 code branches on `Utils.isHypixel()`. Off Hypixel those fall back to a generic implementation or
 no-op. That is expected, not a bug.
 
-**The mixin manifest is the contract.** 50 client mixins and a build-time refmap. Adding a mixin
-means three edits: the class, the manifest, and a refmap rebuild if it targets obfuscated names.
+**The mixin manifest is the contract.** 54 client mixins listed in `mixins.cypher.json`
+(62 mixin files exist on disk; 8 are not referenced in the manifest and are dead code), plus a
+build-time refmap (`mixins.cypher.refmap.json`). Adding a mixin means three edits: the class,
+the manifest, and a refmap rebuild if it targets obfuscated names.
 
 **`Const.NAME` is `"Cypher "` with a trailing space.** Intentional for concatenation, but it will
 show up in naive string comparisons.

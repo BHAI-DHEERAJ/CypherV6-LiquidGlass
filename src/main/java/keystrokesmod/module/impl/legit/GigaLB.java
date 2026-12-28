@@ -38,6 +38,8 @@ public class GigaLB extends Module {
 
     private Vec2 rot;
     private BlockPos predictedEdgeCell;
+    private int originalSlot = -1;
+    private boolean switchedSlot = false;
 
     public GigaLB() {
         super("GigaLB", category.world,
@@ -47,13 +49,25 @@ public class GigaLB extends Module {
 
     @Override
     public void onDisable() {
+        // Restore original slot when disabled
+        if (switchedSlot && originalSlot >= 0) {
+            SlotHandler.setCurrentSlot(originalSlot);
+        }
         rot = null;
         predictedEdgeCell = null;
+        originalSlot = -1;
+        switchedSlot = false;
     }
 
     @EventListener(priority = 1)
     public void onPreUpdate(PreUpdateEvent event) {
         if (!shouldClutch()) {
+            // Clutch done - restore original slot if we switched
+            if (switchedSlot && originalSlot >= 0) {
+                SlotHandler.setCurrentSlot(originalSlot);
+                switchedSlot = false;
+                originalSlot = -1;
+            }
             rot = null;
             return;
         }
@@ -61,6 +75,11 @@ public class GigaLB extends Module {
         if (!hasPlaceableBlock(SlotHandler.getHeldItem())) {
             int slot = Scaffold.getSlot();
             if (slot >= 0) {
+                // Save original slot before switching
+                if (!switchedSlot) {
+                    originalSlot = mc.thePlayer.inventory.currentItem;
+                    switchedSlot = true;
+                }
                 SlotHandler.setCurrentSlot(slot);
             }
         }

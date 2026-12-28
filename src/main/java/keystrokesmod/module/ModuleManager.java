@@ -128,8 +128,10 @@ public class ModuleManager {
         this.addModule(hitSelect = new HitSelect());
         this.addModule(killAura = new KillAura());
         this.addModule(hitFlick = new HitFlick());
+        this.addModule(new HeadRot());
         this.addModule(new LBAura());
         this.addModule(legitAura = new LegitAura());
+        this.addModule(new LegitScaffold());
         this.addModule(fakePlayer = new FakePlayer());
         this.addModule(rageBot = new RageBot());
         this.addModule(reach = new Reach());
@@ -137,6 +139,7 @@ public class ModuleManager {
         this.addModule(pingSpoof = new PingSpoof());
         this.addModule(fakeLag = new FakeLag());
         this.addModule(freeze = new Freeze());
+        this.addModule(new FreezeEnhanced());
         this.addModule(blockHit = new BlockHit());
         this.addModule(jumpReset = new JumpReset());
 
@@ -148,6 +151,7 @@ public class ModuleManager {
         // minigames
         this.addModule(bedwars = new BedWars());
         this.addModule(autoBedwars = new AutoBedwars());
+        this.addModule(new AutoBedwarsBOT());
         this.addModule(new DuelsStats());
         this.addModule(autoGG = new AutoGG());
 
