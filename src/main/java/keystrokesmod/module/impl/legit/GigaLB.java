@@ -11,7 +11,6 @@ import keystrokesmod.module.impl.world.Scaffold;
 import keystrokesmod.module.setting.impl.ButtonSetting;
 import keystrokesmod.module.setting.impl.ModeSetting;
 import keystrokesmod.module.setting.impl.SliderSetting;
-import keystrokesmod.module.setting.utils.ModeOnly;
 import keystrokesmod.script.classes.Vec3;
 import keystrokesmod.utility.BlockUtils;
 import keystrokesmod.utility.ContainerUtils;
@@ -20,7 +19,6 @@ import keystrokesmod.utility.Utils;
 import keystrokesmod.utility.aim.AimSimulator;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
-import net.minecraft.network.play.client.C0APacketAnimation;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.MovingObjectPosition;
@@ -30,34 +28,27 @@ import java.util.List;
 import java.util.Optional;
 
 public class GigaLB extends Module {
-    private final ModeSetting mode = new ModeSetting("Rotation mode", new String[]{"None", "Block", "Strict"}, 2);
-    private final SliderSetting aimSpeed = new SliderSetting("Aim speed", 20, 10, 50, 0.5, new ModeOnly(mode, 1, 2));
-    private final ButtonSetting lookView = new ButtonSetting("Look view", false, new ModeOnly(mode, 1, 2));
-    private final SliderSetting placeDelay = new SliderSetting("Place delay", 50, 0, 500, 1, "ms");
-    private final SliderSetting placeRange = new SliderSetting("Place range", 4.5, 2.0, 4.5, 0.1,
-            "Maximum distance to the support face.");
-    private final SliderSetting searchRadius = new SliderSetting("Search radius", 5, 2, 8, 1,
-            "Blocks searched around you for a safe placement.");
-    private final ButtonSetting overVoid = new ButtonSetting("Over void", true);
-    private final ButtonSetting beforeFall = new ButtonSetting("Before falling", true,
-            "Clutch at an edge while grounded, before stepping into unsupported space.");
-    private final SliderSetting edgeLookahead = new SliderSetting("Edge lookahead", 0.75, 0.25, 2.0, 0.25,
-            "How far ahead to check for a missing floor block.", beforeFall::isToggled);
-    private final ButtonSetting fallDistance = new ButtonSetting("Fall distance", false);
-    private final SliderSetting minFallDistance = new SliderSetting("Min fall distance", 6, 0, 10, 1,
-            fallDistance::isToggled);
-    private final ButtonSetting autoSwitch = new ButtonSetting("Auto switch", true,
-            "Switches to a safe placeable hotbar block when needed.");
-    private final ButtonSetting silentSwing = new ButtonSetting("Silent swing", false);
-    private Vec2 rot = null;
+    private final ModeSetting mode = new ModeSetting("Rotation mode", new String[]{"Block", "Strict"}, 0);
+    private final SliderSetting aimSpeed = new SliderSetting("Aim speed", 20, 10, 50, 0.5);
+    private final ButtonSetting lookView = new ButtonSetting("Look view", false);
+
+    private static final double PLACE_RANGE = 4.5;
+    private static final int SEARCH_RADIUS = 5;
+    private static final double EDGE_LOOKAHEAD = 0.75;
+
+    private Vec2 rot;
     private BlockPos predictedEdgeCell;
-    private long lastPlace = -1;
 
     public GigaLB() {
         super("GigaLB", category.world,
-                "Block-only clutching while falling or just before stepping off an unsupported edge.");
-        this.registerSetting(mode, aimSpeed, lookView, placeDelay, placeRange, searchRadius, overVoid,
-                beforeFall, edgeLookahead, fallDistance, minFallDistance, autoSwitch, silentSwing);
+                "Block clutch with rotation control.");
+        this.registerSetting(mode, aimSpeed, lookView);
+    }
+
+    @Override
+    public void onDisable() {
+        rot = null;
+        predictedEdgeCell = null;
     }
 
     @EventListener(priority = 1)
@@ -66,12 +57,14 @@ public class GigaLB extends Module {
             rot = null;
             return;
         }
-        if (autoSwitch.isToggled() && !hasPlaceableBlock(SlotHandler.getHeldItem())) {
+
+        if (!hasPlaceableBlock(SlotHandler.getHeldItem())) {
             int slot = Scaffold.getSlot();
             if (slot >= 0) {
                 SlotHandler.setCurrentSlot(slot);
             }
         }
+
         ItemStack heldBlock = SlotHandler.getHeldItem();
         if (!hasPlaceableBlock(heldBlock)) {
             rot = null;
@@ -84,111 +77,109 @@ public class GigaLB extends Module {
 
         final Vec3 eyePos = Utils.getEyePos();
         final BlockPos position = new BlockPos(mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ);
-        final BlockPos desiredSupport = predictedEdgeCell != null
-                ? predictedEdgeCell : position.down();
+        final BlockPos desiredSupport = predictedEdgeCell != null ? predictedEdgeCell : position.down();
         final Vec3 groundPos = new Vec3(desiredSupport.getX() + 0.5, desiredSupport.getY() + 0.5,
                 desiredSupport.getZ() + 0.5);
-        final int radius = (int) searchRadius.getInput();
-        final List<BlockPos> blocks = BlockUtils.getAllInBox(position.add(-radius, -radius, -radius),
-                position.add(radius, 0, radius));
+        final List<BlockPos> blocks = BlockUtils.getAllInBox(
+                position.add(-SEARCH_RADIUS, -SEARCH_RADIUS, -SEARCH_RADIUS),
+                position.add(SEARCH_RADIUS, 0, SEARCH_RADIUS));
 
         double minDistance = Double.MAX_VALUE;
         Triple<BlockPos, EnumFacing, Vec3> bestPlace = null;
         for (BlockPos block : blocks) {
-            if (!BlockUtils.replaceable(block) || BlockUtils.isSamePos(block, position) || BlockUtils.isSamePos(block, position.up()))
+            if (!BlockUtils.replaceable(block) || BlockUtils.isSamePos(block, position)
+                    || BlockUtils.isSamePos(block, position.up())) {
                 continue;
+            }
 
             final Optional<Triple<BlockPos, EnumFacing, Vec3>> optional = RotationUtils.getPlaceSide(block);
             if (!optional.isPresent()) continue;
             final Triple<BlockPos, EnumFacing, Vec3> place = optional.get();
 
             final double placeDistance = place.getRight().distanceTo(eyePos);
-            if (placeDistance > placeRange.getInput()) continue;
+            if (placeDistance > PLACE_RANGE) continue;
 
             final float yaw = PlayerRotation.getYaw(place.getRight());
             final float pitch = PlayerRotation.getPitch(place.getRight());
-            if ((int) mode.getInput() == 2) {
-                MovingObjectPosition hitResult = RotationUtils.rayCast(placeRange.getInput(), yaw, pitch);
-                if (hitResult == null || !BlockUtils.isSamePos(hitResult.getBlockPos(), place.getLeft()))
+            if (isStrict()) {
+                MovingObjectPosition hitResult = RotationUtils.rayCast(PLACE_RANGE, yaw, pitch);
+                if (hitResult == null || hitResult.getBlockPos() == null
+                        || !BlockUtils.isSamePos(hitResult.getBlockPos(), place.getLeft())) {
                     continue;
+                }
             }
 
             final double blockDistance = place.getRight().distanceTo(groundPos);
-
             if (blockDistance < minDistance) {
                 minDistance = blockDistance;
                 bestPlace = place;
             }
         }
 
-        if (bestPlace != null) {
-            final BlockPos pos = bestPlace.getLeft();
-            final EnumFacing facing = bestPlace.getMiddle();
-            final Vec3 hitPos = bestPlace.getRight();
-
-            if (mode.getInput() != 0) {  // need rotation
-                final float yaw = PlayerRotation.getYaw(hitPos);
-                final float pitch = PlayerRotation.getPitch(hitPos);
-
-                if (aimSpeed.getInput() == aimSpeed.getMax()) {
-                    rot.x = yaw;
-                    rot.y = pitch;
-                } else {
-                    rot.x = AimSimulator.rotMove(yaw, rot.x, (float) aimSpeed.getInput());
-                    rot.y = AimSimulator.rotMove(pitch, rot.y, (float) aimSpeed.getInput());
-                }
-                RotationHandler.setRotationYaw(rot.x);
-                RotationHandler.setRotationPitch(rot.y);
-                if (lookView.isToggled()) {
-                    mc.thePlayer.rotationYaw = rot.x;
-                    mc.thePlayer.rotationPitch = rot.y;
-                }
-
-                switch ((int) mode.getInput()) {
-                    case 1:
-                        if (rot.x != yaw || rot.y != pitch) return;
-                        break;
-                    case 2:
-                        MovingObjectPosition hitResult = RotationUtils.rayCast(placeRange.getInput(), rot.x, rot.y);
-                        if (hitResult == null || !BlockUtils.isSamePos(hitResult.getBlockPos(), pos))
-                            return;
-                        break;
-                }
-            }
-
-            long time = System.currentTimeMillis();
-            if (time - lastPlace < placeDelay.getInput()) return;
-
-            if (mc.playerController.onPlayerRightClick(
-                    mc.thePlayer, mc.theWorld,
-                    heldBlock,
-                    pos, facing,
-                    hitPos.toVec3()
-            )) {
-                if (silentSwing.isToggled()) {
-                    mc.thePlayer.sendQueue.addToSendQueue(new C0APacketAnimation());
-                } else {
-                    mc.thePlayer.swingItem();
-                    mc.getItemRenderer().resetEquippedProgress();
-                }
-                lastPlace = time;
-            }
+        if (bestPlace == null) {
+            return;
         }
+
+        final BlockPos pos = bestPlace.getLeft();
+        final EnumFacing facing = bestPlace.getMiddle();
+        final Vec3 hitPos = bestPlace.getRight();
+
+        final float yaw = PlayerRotation.getYaw(hitPos);
+        final float pitch = PlayerRotation.getPitch(hitPos);
+
+        if (aimSpeed.getInput() >= aimSpeed.getMax()) {
+            rot.x = yaw;
+            rot.y = pitch;
+        } else {
+            rot.x = AimSimulator.rotMove(yaw, rot.x, (float) aimSpeed.getInput());
+            rot.y = AimSimulator.rotMove(pitch, rot.y, (float) aimSpeed.getInput());
+        }
+
+        RotationHandler.setRotationYaw(rot.x);
+        RotationHandler.setRotationPitch(rot.y);
+        if (lookView.isToggled()) {
+            mc.thePlayer.rotationYaw = rot.x;
+            mc.thePlayer.rotationPitch = rot.y;
+        }
+
+        if (isStrict()) {
+            MovingObjectPosition hitResult = RotationUtils.rayCast(PLACE_RANGE, rot.x, rot.y);
+            if (hitResult == null || hitResult.getBlockPos() == null || hitResult.sideHit == null
+                    || !BlockUtils.isSamePos(hitResult.getBlockPos(), pos)
+                    || hitResult.sideHit != facing) {
+                return;
+            }
+        } else if (!AimSimulator.yawEquals(rot.x, yaw) || !AimSimulator.yawEquals(rot.y, pitch)) {
+            return;
+        }
+
+        if (mc.playerController.onPlayerRightClick(mc.thePlayer, mc.theWorld, heldBlock, pos, facing, hitPos.toVec3())) {
+            mc.thePlayer.swingItem();
+            mc.getItemRenderer().resetEquippedProgress();
+        }
+    }
+
+    private boolean isStrict() {
+        return (int) mode.getInput() == 1;
     }
 
     private boolean shouldClutch() {
         predictedEdgeCell = null;
         if (mc.thePlayer == null || mc.theWorld == null || mc.currentScreen != null
-                || !mc.thePlayer.isEntityAlive() || mc.thePlayer.isSpectator()) return false;
-
-        if (beforeFall.isToggled() && mc.thePlayer.onGround) {
-            predictedEdgeCell = findUnsupportedStepAhead();
-            if (predictedEdgeCell != null) return true;
+                || !mc.thePlayer.isEntityAlive() || mc.thePlayer.isSpectator()) {
+            return false;
         }
 
-        if (mc.thePlayer.onGround) return false;
-        if (overVoid.isToggled() && Utils.overVoid()) return true;
-        return fallDistance.isToggled() && mc.thePlayer.fallDistance >= minFallDistance.getInput();
+        if (mc.thePlayer.onGround) {
+            predictedEdgeCell = findUnsupportedStepAhead();
+            return predictedEdgeCell != null;
+        }
+
+        if (Utils.overVoid()) {
+            return true;
+        }
+
+        return mc.thePlayer.fallDistance >= 3.0F;
     }
 
     private BlockPos findUnsupportedStepAhead() {
@@ -203,11 +194,12 @@ public class GigaLB extends Module {
         dx /= magnitude;
         dz /= magnitude;
         final int supportY = (int) Math.floor(mc.thePlayer.posY - 0.01D);
-        final double lookahead = edgeLookahead.getInput();
-        for (double distance = 0.25D; distance <= lookahead + 0.001D; distance += 0.25D) {
+        for (double distance = 0.25D; distance <= EDGE_LOOKAHEAD + 0.001D; distance += 0.25D) {
             final BlockPos supportCell = new BlockPos(mc.thePlayer.posX + dx * distance, supportY,
                     mc.thePlayer.posZ + dz * distance);
-            if (BlockUtils.replaceable(supportCell)) return supportCell;
+            if (BlockUtils.replaceable(supportCell)) {
+                return supportCell;
+            }
         }
         return null;
     }
