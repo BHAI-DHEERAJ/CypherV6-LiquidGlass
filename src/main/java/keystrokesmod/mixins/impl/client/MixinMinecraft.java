@@ -4,6 +4,7 @@ import keystrokesmod.Client;
 import keystrokesmod.event.client.ClickEvent;
 import keystrokesmod.event.client.PreTickEvent;
 import keystrokesmod.event.client.RightClickEvent;
+import keystrokesmod.module.impl.combat.Reach;
 import keystrokesmod.module.impl.player.AutoContainer;
 import keystrokesmod.module.impl.render.FreeLook;
 import net.minecraft.client.Minecraft;
@@ -35,10 +36,12 @@ public abstract class MixinMinecraft {
     }
 
     @Inject(method = "clickMouse", at = @At("HEAD"), cancellable = true)
-    private void cypher$cancelAutoContainerClick(CallbackInfo ci) {
+    private void cypher$clickMouse(CallbackInfo ci) {
         if (AutoContainer.onLeftClick()) {
             ci.cancel();
+            return;
         }
+        Reach.onClick();
     }
 
     @Inject(method = "clickMouse", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/entity/EntityPlayerSP;swingItem()V"), cancellable = true)
