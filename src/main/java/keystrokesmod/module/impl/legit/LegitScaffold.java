@@ -164,7 +164,7 @@ public class LegitScaffold extends Module {
         float currentPitch = mc.thePlayer.rotationPitch;
         
         // Smooth rotation
-        float speed = Utils.randomizeFloat((float) minRotationSpeed.getInput(), (float) maxRotationSpeed.getInput());
+        float speed = (float) Utils.randomizeDouble((float) minRotationSpeed.getInput(), (float) maxRotationSpeed.getInput());
         float diff = targetPitch - currentPitch;
         float step = diff * speed / 100f;
         

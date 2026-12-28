@@ -443,7 +443,7 @@ public class Backtrack extends Module {
             final double pz = z + Math.sin(angle) * hw;
             
             // Gradient from bottom to top
-            final float yPos = y + height * progress;
+            final float yPos = (float) (y + height * progress);
             final float alpha = (0.3f + 0.5f * intensity) * (float) Math.sin(progress * Math.PI);
             
             // Cyan to purple gradient
@@ -464,7 +464,7 @@ public class Backtrack extends Module {
             final double px = x + Math.cos(angle) * hw;
             final double pz = z + Math.sin(angle) * hw;
             
-            final float yPos = y + height * (1f - progress);
+            final float yPos = (float) (y + height * (1f - progress));
             final float alpha = (0.2f + 0.4f * intensity) * (float) Math.sin(progress * Math.PI);
             
             final float r = 0.5f + progress * 0.2f;

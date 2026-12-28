@@ -66,7 +66,7 @@ public class HeadRot extends Module {
         if (!Utils.nullCheck()) return;
         if (currentState != State.IDLE) {
             // Already in a flick sequence, block this attack
-            event.setCancelled(true);
+            event.cancel();
             return;
         }
 
@@ -90,7 +90,7 @@ public class HeadRot extends Module {
         targetYaw = normalizeYaw(targetYaw);
 
         // Cancel this attack, start the flick sequence
-        event.setCancelled(true);
+        event.cancel();
         currentState = State.ROTATING_AWAY;
         stateTimer = 0;
     }
