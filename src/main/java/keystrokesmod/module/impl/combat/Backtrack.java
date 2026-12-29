@@ -55,10 +55,13 @@ public class Backtrack extends Module {
     private final ButtonSetting realPosBox = new ButtonSetting("Real position box", true);
     private final ButtonSetting connector = new ButtonSetting("Connector", true);
     private final ButtonSetting trail = new ButtonSetting("Trail", true);
+    private final SliderSetting trailLength = new SliderSetting("Trail length", 20, 5, 50, 1, "points");
+    private final SliderSetting trailFadeTime = new SliderSetting("Trail fade time", 1400, 500, 3000, 100, "ms");
     private final ButtonSetting indicator = new ButtonSetting("Indicator", true);
     private final ButtonSetting scanEffect = new ButtonSetting("Scan effect", true, "Animated scan line around target");
     private final ButtonSetting hitMarker = new ButtonSetting("Hit marker", true, "Show hit marker on successful hit");
     private final SliderSetting animationSpeed = new SliderSetting("Animation speed", 1.0, 0.1, 3.0, 0.1, "x");
+    private final ButtonSetting distanceIndicator = new ButtonSetting("Distance indicator", false, "Show distance to target");
 
     private final EntityPacketDelay delay = new EntityPacketDelay();
     private final Queue<QueuedHit> queuedHits = new ConcurrentLinkedQueue<>();
@@ -74,7 +77,8 @@ public class Backtrack extends Module {
         super("Backtrack", category.combat,
                 "Delays inbound target packets for a ghost/lag window and queues out-of-range attacks.");
         this.registerSetting(maxDelay, range, queueHits, releaseDistance, hitTimeout, maxQueued,
-                ghostBox, realPosBox, connector, trail, indicator, scanEffect, hitMarker, animationSpeed);
+                ghostBox, realPosBox, connector, trail, trailLength, trailFadeTime, indicator, scanEffect, 
+                hitMarker, animationSpeed, distanceIndicator);
     }
 
     @Override
@@ -140,10 +144,12 @@ public class Backtrack extends Module {
             if (real != null) {
                 trailPoints.addLast(new TrailPoint(real[0], real[1] + target.height * 0.5, real[2], now));
             }
-            while (trailPoints.size() > 28) {
+            int maxTrailPoints = (int) trailLength.getInput();
+            while (trailPoints.size() > maxTrailPoints) {
                 trailPoints.pollFirst();
             }
-            while (!trailPoints.isEmpty() && now - trailPoints.peekFirst().time > 1400L) {
+            long fadeTime = (long) trailFadeTime.getInput();
+            while (!trailPoints.isEmpty() && now - trailPoints.peekFirst().time > fadeTime) {
                 trailPoints.pollFirst();
             }
         }
@@ -409,6 +415,21 @@ public class Backtrack extends Module {
             // Rotating scan line around target
             drawScanEffect(rx - vx, ry - vy, rz - vz, target.width, target.height, animPhase, delayIntensity);
         }
+        
+        if (distanceIndicator.isToggled()) {
+            // Draw distance line from player to ghost position
+            double px = mc.thePlayer.posX - vx;
+            double py = mc.thePlayer.posY + mc.thePlayer.getEyeHeight() - vy;
+            double pz = mc.thePlayer.posZ - vz;
+            
+            // Line to ghost position
+            drawGradientLine(px, py, pz, gx - vx, gy - vy, gz - vz,
+                    new Color(100, 200, 255, 150), new Color(100, 200, 255, 80));
+            
+            // Line to real position
+            drawGradientLine(px, py, pz, rx - vx, ry - vy, rz - vz,
+                    new Color(255, 150, 100, 150), new Color(255, 150, 100, 80));
+        }
     }
 
     /**
@@ -491,9 +512,27 @@ public class Backtrack extends Module {
         final long now = System.currentTimeMillis();
         final long held = delay.isIdle() ? 0L : delay.oldestAge(now);
         final int queued = queuedHits.size();
-        final String label = "BACKTRACK  " + held + "ms  " + delay.size() + "pk"
-                + (queued > 0 ? "  QUEUED " + queued : "")
-                + (consecutiveHits > 0 ? "  HITS " + consecutiveHits : "");
+        
+        // Calculate distances
+        final double ghostDist = mc.thePlayer.getDistanceToEntity(target);
+        final double[] real = delay.isTracking(target.getEntityId())
+                ? delay.estimatePosition(target) : new double[]{target.posX, target.posY, target.posZ};
+        final double realDist = real != null ? Math.sqrt(
+                Math.pow(mc.thePlayer.posX - real[0], 2) +
+                Math.pow(mc.thePlayer.posY + mc.thePlayer.getEyeHeight() - real[1], 2) +
+                Math.pow(mc.thePlayer.posZ - real[2], 2)) : ghostDist;
+        
+        String label = "BACKTRACK  " + held + "ms  " + delay.size() + "pk";
+        if (distanceIndicator.isToggled()) {
+            label += "  " + String.format("%.1f", ghostDist) + "m / " + String.format("%.1f", realDist) + "m";
+        }
+        if (queued > 0) {
+            label += "  QUEUED " + queued;
+        }
+        if (consecutiveHits > 0) {
+            label += "  HITS " + consecutiveHits;
+        }
+        
         final ScaledResolution sr = new ScaledResolution(mc);
         final float w = (float) FontManager.productSans16.width(label) + 24f;
         final float h = 24f;

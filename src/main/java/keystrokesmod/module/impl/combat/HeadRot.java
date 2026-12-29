@@ -2,26 +2,30 @@ package keystrokesmod.module.impl.combat;
 
 import keystrokesmod.event.player.PreAttackEvent;
 import keystrokesmod.event.player.PreUpdateEvent;
+import keystrokesmod.event.render.Render3DEvent;
 import keystrokesmod.eventbus.annotations.EventListener;
 import keystrokesmod.module.Module;
 import keystrokesmod.module.impl.other.RotationHandler;
 import keystrokesmod.module.setting.impl.ButtonSetting;
+import keystrokesmod.module.setting.impl.SliderSetting;
 import keystrokesmod.utility.Utils;
 import net.minecraft.entity.Entity;
 
 import java.util.Random;
 
 /**
- * Flicks the head 90° left/right, then back to the original direction, before attacking.
+ * Flicks the head left/right, then back to the original direction, before attacking.
  * <p>
- * The sequence: save original rotation → rotate 90° → rotate back → attack.
+ * The sequence: save original rotation → rotate → rotate back → attack.
  * Both client-side and server-side rotations are applied, so the flick is visible to you
- * and to other players.
+ * and to other players. Includes visual indicator showing head movement.
  */
 public class HeadRot extends Module {
     private final ButtonSetting randomDirection;
     private final ButtonSetting leftOnly;
     private final ButtonSetting rightOnly;
+    private final SliderSetting rotationAngle;
+    private final ButtonSetting showMovement;
 
     private final Random random = new Random();
 
@@ -48,6 +52,9 @@ public class HeadRot extends Module {
                 "Always rotate left. Overrides random direction."));
         this.registerSetting(rightOnly = new ButtonSetting("Right only", false,
                 "Always rotate right. Overrides random direction."));
+        this.registerSetting(rotationAngle = new SliderSetting("Rotation angle", 90, 30, 180, 1, "degrees"));
+        this.registerSetting(showMovement = new ButtonSetting("Show movement", true,
+                "Show visual indicator of head rotation."));
     }
 
     @Override
@@ -85,8 +92,9 @@ public class HeadRot extends Module {
             goLeft = random.nextBoolean();
         }
 
-        // Calculate target yaw (90° left or right)
-        targetYaw = goLeft ? originalYaw - 90.0f : originalYaw + 90.0f;
+        // Calculate target yaw (configurable angle left or right)
+        float angle = (float) rotationAngle.getInput();
+        targetYaw = goLeft ? originalYaw - angle : originalYaw + angle;
         targetYaw = normalizeYaw(targetYaw);
 
         // Cancel this attack, start the flick sequence
@@ -145,6 +153,80 @@ public class HeadRot extends Module {
             default:
                 break;
         }
+    }
+
+    @EventListener
+    public void onRender3D(Render3DEvent event) {
+        if (!showMovement.isToggled() || currentState == State.IDLE) return;
+        if (mc.thePlayer == null) return;
+
+        // Draw rotation arc indicator
+        float partialTicks = event.getPartialTicks();
+        double x = mc.thePlayer.lastTickPosX + (mc.thePlayer.posX - mc.thePlayer.lastTickPosX) * partialTicks;
+        double y = mc.thePlayer.lastTickPosY + (mc.thePlayer.posY - mc.thePlayer.lastTickPosY) * partialTicks + 1.5;
+        double z = mc.thePlayer.lastTickPosZ + (mc.thePlayer.posZ - mc.thePlayer.lastTickPosZ) * partialTicks;
+
+        // Determine colors based on current state
+        java.awt.Color color;
+        float alpha;
+        
+        switch (currentState) {
+            case ROTATING_AWAY:
+                color = new java.awt.Color(255, 100, 100); // Red during rotation away
+                alpha = 0.8f;
+                break;
+            case ROTATING_BACK:
+                color = new java.awt.Color(100, 255, 100); // Green during rotation back
+                alpha = 0.6f;
+                break;
+            case READY_TO_ATTACK:
+                color = new java.awt.Color(100, 100, 255); // Blue when ready
+                alpha = 0.4f;
+                break;
+            default:
+                return;
+        }
+
+        // Draw arc from original to target yaw
+        float startYaw = originalYaw;
+        float endYaw = targetYaw;
+        float arcRadius = 0.8f;
+        
+        // Normalize for proper arc drawing
+        float diff = normalizeYaw(endYaw - startYaw);
+        int segments = 20;
+        
+        org.lwjgl.opengl.GL11.glPushMatrix();
+        org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_TEXTURE_2D);
+        org.lwjgl.opengl.GL11.glEnable(org.lwjgl.opengl.GL11.GL_BLEND);
+        org.lwjgl.opengl.GL11.glBlendFunc(org.lwjgl.opengl.GL11.GL_SRC_ALPHA, org.lwjgl.opengl.GL11.GL_ONE_MINUS_SRC_ALPHA);
+        org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_DEPTH_TEST);
+        org.lwjgl.opengl.GL11.glLineWidth(2.0f);
+        
+        org.lwjgl.opengl.GL11.glBegin(org.lwjgl.opengl.GL11.GL_LINE_STRIP);
+        
+        for (int i = 0; i <= segments; i++) {
+            float progress = (float) i / segments;
+            float angle = normalizeYaw(startYaw + diff * progress);
+            
+            // Convert to radians (Minecraft yaw: 0 = south, 90 = west)
+            double rad = Math.toRadians(angle);
+            
+            double px = x - Math.sin(rad) * arcRadius;
+            double pz = z + Math.cos(rad) * arcRadius;
+            
+            // Fade alpha along the arc
+            int segAlpha = (int)(alpha * 255 * (1.0f - Math.abs(progress - 0.5f) * 2));
+            
+            org.lwjgl.opengl.GL11.glColor4f(color.getRed() / 255f, color.getGreen() / 255f, color.getBlue() / 255f, segAlpha / 255f);
+            org.lwjgl.opengl.GL11.glVertex3d(px, y, pz);
+        }
+        
+        org.lwjgl.opengl.GL11.glEnd();
+        org.lwjgl.opengl.GL11.glEnable(org.lwjgl.opengl.GL11.GL_DEPTH_TEST);
+        org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_BLEND);
+        org.lwjgl.opengl.GL11.glEnable(org.lwjgl.opengl.GL11.GL_TEXTURE_2D);
+        org.lwjgl.opengl.GL11.glPopMatrix();
     }
 
     private float normalizeYaw(float yaw) {
