@@ -376,6 +376,11 @@ public class Freeze extends Module {
         return frozen != null;
     }
 
+    /** Check if a specific entity is currently frozen. */
+    public boolean isFreezing(Entity entity) {
+        return frozen != null && frozen.getEntityId() == entity.getEntityId();
+    }
+
     /** Diagnostics: the ids and ages currently being withheld. */
     public List<String> debugState() {
         final List<String> state = new ArrayList<>();
