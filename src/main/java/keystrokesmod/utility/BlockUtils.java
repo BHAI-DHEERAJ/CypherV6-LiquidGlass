@@ -24,7 +24,14 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 public class BlockUtils {
-    public static final Minecraft mc = Minecraft.getMinecraft();
+    private static Minecraft mcInstance;
+    
+    private static Minecraft mc() {
+        if (mcInstance == null) {
+            mcInstance = Minecraft.getMinecraft();
+        }
+        return mcInstance;
+    }
 
     public static boolean isSamePos(BlockPos blockPos, BlockPos blockPos2) {
         return blockPos == blockPos2 || (blockPos.getX() == blockPos2.getX() && blockPos.getY() == blockPos2.getY() && blockPos.getZ() == blockPos2.getZ());
@@ -43,7 +50,7 @@ public class BlockUtils {
     }
 
     public static float getBlockHardness(final Block block, final ItemStack itemStack, boolean ignoreSlow, boolean ignoreGround) {
-        final float getBlockHardness = block.getBlockHardness(mc.theWorld, null);
+        final float getBlockHardness = block.getBlockHardness(mc().theWorld, null);
         if (getBlockHardness < 0.0f) {
             return 0.0f;
         }
@@ -58,13 +65,13 @@ public class BlockUtils {
                 n += getEnchantmentLevel * getEnchantmentLevel + 1;
             }
         }
-        if (mc.thePlayer.isPotionActive(Potion.digSpeed)) {
-            n *= 1.0f + (mc.thePlayer.getActivePotionEffect(Potion.digSpeed).getAmplifier() + 1) * 0.2f;
+        if (mc().thePlayer.isPotionActive(Potion.digSpeed)) {
+            n *= 1.0f + (mc().thePlayer.getActivePotionEffect(Potion.digSpeed).getAmplifier() + 1) * 0.2f;
         }
         if (!ignoreSlow) {
-            if (mc.thePlayer.isPotionActive(Potion.digSlowdown)) {
+            if (mc().thePlayer.isPotionActive(Potion.digSlowdown)) {
                 float n2;
-                switch (mc.thePlayer.getActivePotionEffect(Potion.digSlowdown).getAmplifier()) {
+                switch (mc().thePlayer.getActivePotionEffect(Potion.digSlowdown).getAmplifier()) {
                     case 0: {
                         n2 = 0.3f;
                         break;
@@ -84,10 +91,10 @@ public class BlockUtils {
                 }
                 n *= n2;
             }
-            if (mc.thePlayer.isInsideOfMaterial(Material.water) && !EnchantmentHelper.getAquaAffinityModifier(mc.thePlayer)) {
+            if (mc().thePlayer.isInsideOfMaterial(Material.water) && !EnchantmentHelper.getAquaAffinityModifier(mc().thePlayer)) {
                 n /= 5.0f;
             }
-            if (!mc.thePlayer.onGround && !ignoreGround) {
+            if (!mc().thePlayer.onGround && !ignoreGround) {
                 n /= 5.0f;
             }
         }
@@ -103,14 +110,14 @@ public class BlockUtils {
     }
 
     public static IBlockState getBlockState(BlockPos blockPos) {
-        return mc.theWorld.getBlockState(blockPos);
+        return mc().theWorld.getBlockState(blockPos);
     }
 
     public static boolean isBlockUnderNoCollisions() {
-        for (int offset = 0; offset < mc.thePlayer.posY + mc.thePlayer.getEyeHeight(); offset += 2) {
-            BlockPos blockPos = new BlockPos(mc.thePlayer.posX, offset, mc.thePlayer.posZ);
+        for (int offset = 0; offset < mc().thePlayer.posY + mc().thePlayer.getEyeHeight(); offset += 2) {
+            BlockPos blockPos = new BlockPos(mc().thePlayer.posX, offset, mc().thePlayer.posZ);
 
-            if (mc.theWorld.getBlockState(blockPos).getBlock() != Blocks.air) {
+            if (mc().theWorld.getBlockState(blockPos).getBlock() != Blocks.air) {
                 return true;
             }
         }
@@ -125,16 +132,16 @@ public class BlockUtils {
         if (!Utils.nullCheck()) {
             return true;
         }
-        return getBlock(blockPos).isReplaceable(mc.theWorld, blockPos);
+        return getBlock(blockPos).isReplaceable(mc().theWorld, blockPos);
     }
 
     public static boolean isBlockUnder() {
-        if (mc.thePlayer.posY < 0.0) {
+        if (mc().thePlayer.posY < 0.0) {
             return false;
         } else {
-            for(int offset = 0; offset < (int)mc.thePlayer.posY + 2; offset += 2) {
-                AxisAlignedBB bb = mc.thePlayer.getEntityBoundingBox().offset(0.0, (double)(-offset), 0.0);
-                if (!mc.theWorld.getCollidingBoundingBoxes(mc.thePlayer, bb).isEmpty()) {
+            for(int offset = 0; offset < (int)mc().thePlayer.posY + 2; offset += 2) {
+                AxisAlignedBB bb = mc().thePlayer.getEntityBoundingBox().offset(0.0, (double)(-offset), 0.0);
+                if (!mc().theWorld.getCollidingBoundingBoxes(mc().thePlayer, bb).isEmpty()) {
                     return true;
                 }
             }
@@ -144,8 +151,8 @@ public class BlockUtils {
     }
 
     public static boolean isBlockUnder(int distance) {
-        for(int y = (int)mc.thePlayer.posY; y >= (int)mc.thePlayer.posY - distance; --y) {
-            if (!(mc.theWorld.getBlockState(new BlockPos(mc.thePlayer.posX, y, mc.thePlayer.posZ)).getBlock() instanceof BlockAir)) {
+        for(int y = (int)mc().thePlayer.posY; y >= (int)mc().thePlayer.posY - distance; --y) {
+            if (!(mc().theWorld.getBlockState(new BlockPos(mc().thePlayer.posX, y, mc().thePlayer.posZ)).getBlock() instanceof BlockAir)) {
                 return true;
             }
         }
@@ -206,7 +213,7 @@ public class BlockUtils {
                     blockPos.getX() + 1, blockPos.getY() + 1, blockPos.getZ() + 1
             );
         }
-        return block.getCollisionBoundingBox(mc.theWorld, blockPos, blockState);
+        return block.getCollisionBoundingBox(mc().theWorld, blockPos, blockState);
     }
 
 
@@ -236,15 +243,15 @@ public class BlockUtils {
     }
 
     public static boolean insideBlock() {
-        if (mc.thePlayer.ticksExisted < 5) {
+        if (mc().thePlayer.ticksExisted < 5) {
             return false;
         }
 
-        return insideBlock(mc.thePlayer.getEntityBoundingBox());
+        return insideBlock(mc().thePlayer.getEntityBoundingBox());
     }
 
     public static boolean insideBlock(@NotNull final AxisAlignedBB bb) {
-        final WorldClient world = mc.theWorld;
+        final WorldClient world = mc().theWorld;
         for (int x = MathHelper.floor_double(bb.minX); x < MathHelper.floor_double(bb.maxX) + 1; ++x) {
             for (int y = MathHelper.floor_double(bb.minY); y < MathHelper.floor_double(bb.maxY) + 1; ++y) {
                 for (int z = MathHelper.floor_double(bb.minZ); z < MathHelper.floor_double(bb.maxZ) + 1; ++z) {
@@ -263,10 +270,10 @@ public class BlockUtils {
         BlockPos blockPos = new BlockPos(pos.x, pos.y, pos.z);
         IBlockState blockState = getBlockState(blockPos);
         Block block = blockState.getBlock();
-        return block.getCollisionBoundingBox(mc.theWorld, blockPos, blockState).isVecInside(pos.toVec3());
+        return block.getCollisionBoundingBox(mc().theWorld, blockPos, blockState).isVecInside(pos.toVec3());
     }
 
     public static Block blockRelativeToPlayer(final double offsetX, final double offsetY, final double offsetZ) {
-        return mc.theWorld.getBlockState(new BlockPos(mc.thePlayer).add(offsetX, offsetY, offsetZ)).getBlock();
+        return mc().theWorld.getBlockState(new BlockPos(mc().thePlayer).add(offsetX, offsetY, offsetZ)).getBlock();
     }
 }
