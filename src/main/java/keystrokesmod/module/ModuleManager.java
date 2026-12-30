@@ -142,6 +142,10 @@ public class ModuleManager {
         this.addModule(new FreezeEnhanced());
         this.addModule(blockHit = new BlockHit());
         this.addModule(jumpReset = new JumpReset());
+        this.addModule(new AimAssist());
+        this.addModule(new BacktrackV2());
+        this.addModule(new KnockbackDelay());
+        this.addModule(new MoreKB());
 
         // render (poses the player model; registered with the other visual modules)
         this.addModule(derp = new Derp());
