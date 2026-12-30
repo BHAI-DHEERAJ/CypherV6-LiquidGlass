@@ -132,18 +132,18 @@ public class BacktrackV2 extends Module {
         return false;
     }
 
+    @SuppressWarnings("unchecked")
     private void releaseIncoming() {
         if (mc.getNetHandler() == null) return;
         PacketEntry entry;
         while ((entry = incomingQueue.poll()) != null) {
-            processPacketUnchecked(entry.packet);
+            try {
+                ((Packet<INetHandlerPlayClient>) entry.packet).processPacket(mc.getNetHandler());
+            } catch (Exception e) {
+                // Silently ignore
+            }
         }
         backtrackStartTime = 0L;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <T extends INetHandlerPlayClient> void processPacketUnchecked(Packet<T> packet) {
-        packet.processPacket((T) mc.getNetHandler());
     }
 
     private void releaseAll() {
@@ -206,7 +206,7 @@ public class BacktrackV2 extends Module {
         if (canBacktrack() && shouldQueueIncoming(packet)) {
             if (backtrackStartTime == 0L) backtrackStartTime = System.currentTimeMillis();
             incomingQueue.add(new PacketEntry(packet, System.currentTimeMillis()));
-            event.setCancelled(true);
+            event.cancel();
         } else if (!canBacktrack() && !incomingQueue.isEmpty()) {
             releaseIncoming();
         }

@@ -40,7 +40,7 @@ public class AimAssist extends Module {
     private final ModeSetting safeZone = new ModeSetting("Safe zone", new String[]{"Head", "Torso", "Feet"}, 1,
             new ModeOnly(mode, 1));
     private final ButtonSetting noiseEnabled = new ButtonSetting("Noise", false,
-            "Add random noise to rotation", new ModeOnly(mode, 1));
+            new ModeOnly(mode, 1), "Add random noise to rotation");
     private final SliderSetting noiseMinYaw = new SliderSetting("Noise min yaw", 0.0F, 0.0F, 5.0F, 0.1F, "°",
             new ModeOnly(mode, 1));
     private final SliderSetting noiseMaxYaw = new SliderSetting("Noise max yaw", 1.0F, 0.0F, 5.0F, 0.1F, "°",
@@ -331,16 +331,18 @@ public class AimAssist extends Module {
     }
 
     private float[] getRotationsToBox(AxisAlignedBB box) {
-        Vec3 playerPos = Utils.getEyePos();
+        double playerX = mc.thePlayer.posX;
+        double playerY = mc.thePlayer.posY + mc.thePlayer.getEyeHeight();
+        double playerZ = mc.thePlayer.posZ;
         
         // Get center of box
         double centerX = (box.minX + box.maxX) / 2.0;
         double centerY = (box.minY + box.maxY) / 2.0;
         double centerZ = (box.minZ + box.maxZ) / 2.0;
         
-        double dx = centerX - playerPos.xCoord;
-        double dy = centerY - playerPos.yCoord;
-        double dz = centerZ - playerPos.zCoord;
+        double dx = centerX - playerX;
+        double dy = centerY - playerY;
+        double dz = centerZ - playerZ;
         
         double dist = Math.sqrt(dx * dx + dz * dz);
         float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90);

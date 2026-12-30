@@ -70,7 +70,7 @@ public class KnockbackDelay extends Module {
     @EventListener
     public void onPreUpdate(PreUpdateEvent event) {
         if (!Utils.nullCheck()) return;
-        if (mc.isSinglePlayer() || mc.thePlayer.ticksExisted < 20) return;
+        if (mc.thePlayer.ticksExisted < 20) return;
         
         if (mc.currentScreen != null) {
             reset();
@@ -103,7 +103,7 @@ public class KnockbackDelay extends Module {
     @EventListener(priority = 5)
     public void onReceivePacket(ReceivePacketEvent event) {
         if (!Utils.nullCheck()) return;
-        if (mc.isSinglePlayer() || mc.thePlayer.ticksExisted < 20 || event.isCancelled()) return;
+        if (mc.thePlayer.ticksExisted < 20 || event.isCancelled()) return;
 
         Packet<?> packet = event.getPacket();
 
@@ -125,7 +125,7 @@ public class KnockbackDelay extends Module {
         }
 
         if (blink) {
-            event.setCancelled(true);
+            event.cancel();
             packets.add(new TimedPacket(packet, System.currentTimeMillis()));
         }
     }
