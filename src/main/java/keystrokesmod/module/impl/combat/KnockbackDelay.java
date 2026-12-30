@@ -4,7 +4,6 @@ import keystrokesmod.event.player.PreUpdateEvent;
 import keystrokesmod.event.network.ReceivePacketEvent;
 import keystrokesmod.event.world.WorldChangeEvent;
 import keystrokesmod.eventbus.annotations.EventListener;
-import keystrokesmod.eventbus.types.Priority;
 import keystrokesmod.module.Module;
 import keystrokesmod.utility.Utils;
 import net.minecraft.entity.Entity;
@@ -101,7 +100,7 @@ public class KnockbackDelay extends Module {
         reset();
     }
 
-    @EventListener(priority = Priority.HIGH)
+    @EventListener(priority = 5)
     public void onReceivePacket(ReceivePacketEvent event) {
         if (!Utils.nullCheck()) return;
         if (mc.isSinglePlayer() || mc.thePlayer.ticksExisted < 20 || event.isCancelled()) return;

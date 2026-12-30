@@ -6,7 +6,6 @@ import keystrokesmod.event.player.PreUpdateEvent;
 import keystrokesmod.event.render.Render3DEvent;
 import keystrokesmod.event.world.WorldChangeEvent;
 import keystrokesmod.eventbus.annotations.EventListener;
-import keystrokesmod.eventbus.types.Priority;
 import keystrokesmod.module.Module;
 import keystrokesmod.module.impl.other.RotationHandler;
 import keystrokesmod.module.impl.world.AntiBot;
@@ -194,7 +193,7 @@ public class BacktrackV2 extends Module {
         }
     }
 
-    @EventListener(priority = Priority.HIGH)
+    @EventListener(priority = 5)
     public void onReceivePacket(ReceivePacketEvent event) {
         if (!Utils.nullCheck()) return;
         if (event.isCancelled()) return;
@@ -258,7 +257,7 @@ public class BacktrackV2 extends Module {
         realAABB = null;
     }
 
-    @EventListener(priority = Priority.HIGH)
+    @EventListener(priority = 5)
     public void onRender3D(Render3DEvent event) {
         if (!Utils.nullCheck() || !esp.isToggled()) return;
         if (target == null || realAABB == null) return;
